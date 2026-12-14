@@ -1635,3 +1635,343 @@ table.data-table tr.user-row td {
     font-size: 12.5px;
   }
 }
+
+/* ==========================================================================
+   V2 UPGRADE — REAL LOGOS, MATCHDAY HERO, SCOREBOARD & FIXTURE STRIP
+   ========================================================================== */
+
+.hero-stats-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.hero-stat-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.form-row.three-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 10px;
+}
+
+.club-picker-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.club-preview-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.club-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.club-logo-img {
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+
+.tb-flag {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Matchday Broadcast Hero Card */
+.matchday-hero {
+  background: linear-gradient(155deg, #131c27 0%, #0e161f 55%, #10201b 100%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.matchday-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px;
+  background: rgba(8, 12, 18, 0.55);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.matchday-comp {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.matchday-stage {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 20px 16px;
+}
+
+.matchday-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.matchday-team-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.matchday-team-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.matchday-vs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.vs-pill {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--amber);
+}
+
+.form-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.f-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.f-dot.G { background: rgba(16, 185, 129, 0.22); color: #34d399; }
+.f-dot.B { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
+.f-dot.M { background: rgba(239, 68, 68, 0.22); color: #f87171; }
+
+.matchday-controls {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(9, 13, 19, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.approach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.approach-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.approach-btn {
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+.approach-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sim-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+
+/* Last Match Scoreboard */
+.scoreboard-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.scoreboard-main {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--bg-elevated);
+}
+
+.sb-team {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.sb-team.away {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.sb-score {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 4px 14px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+}
+
+.sb-timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sb-ev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+.sb-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(16, 185, 129, 0.04);
+  font-size: 12.5px;
+}
+
+.rating-pill {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 13px;
+  padding: 3px 9px;
+  border-radius: 5px;
+}
+.rating-elite { background: rgba(16, 185, 129, 0.22); color: #34d399; }
+.rating-good  { background: rgba(56, 189, 248, 0.20); color: #38bdf8; }
+.rating-mid   { background: rgba(245, 158, 11, 0.20); color: #fbbf24; }
+.rating-low   { background: rgba(239, 68, 68, 0.22); color: #f87171; }
+
+/* Upcoming 5-week fixture strip */
+.fixture-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.fixture-tile {
+  padding: 9px 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.fixture-tile.current {
+  border-color: var(--accent);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.fixture-opp {
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.injury-banner {
+  padding: 10px 14px;
+  background: var(--danger-soft);
+  border: 1px solid rgba(239, 68, 68, 0.32);
+  border-radius: var(--radius-sm);
+  color: #fecaca;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 760px) {
+  .form-row.three-col { grid-template-columns: 1fr; }
+  .matchday-stage { grid-template-columns: 1fr; gap: 10px; padding: 16px; }
+  .scoreboard-main { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+  .sb-team.away { justify-content: center; text-align: center; }
+  .fixture-strip { grid-template-columns: repeat(2, 1fr); }
+}
+

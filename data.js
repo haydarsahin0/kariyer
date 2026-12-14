@@ -98,12 +98,16 @@
   ];
 
   const LANGUAGES = {
-    TR: { code: 'TR', name: 'Türkçe',    costPerLevel: 2500 },
-    EN: { code: 'EN', name: 'İngilizce', costPerLevel: 4500 },
-    DE: { code: 'DE', name: 'Almanca',   costPerLevel: 4800 },
-    IT: { code: 'IT', name: 'İtalyanca', costPerLevel: 4000 },
-    ES: { code: 'ES', name: 'İspanyolca',costPerLevel: 4200 },
-    FR: { code: 'FR', name: 'Fransızca', costPerLevel: 4400 }
+    TR: { code: 'TR', name: 'Türkçe',     costPerLevel: 2500 },
+    EN: { code: 'EN', name: 'İngilizce',  costPerLevel: 4500 },
+    DE: { code: 'DE', name: 'Almanca',    costPerLevel: 4800 },
+    ES: { code: 'ES', name: 'İspanyolca', costPerLevel: 4200 },
+    IT: { code: 'IT', name: 'İtalyanca',  costPerLevel: 4000 },
+    FR: { code: 'FR', name: 'Fransızca',  costPerLevel: 4400 },
+    PT: { code: 'PT', name: 'Portekizce', costPerLevel: 3800 },
+    NL: { code: 'NL', name: 'Felemenkçe', costPerLevel: 4000 },
+    JP: { code: 'JP', name: 'Japonca',    costPerLevel: 5200 },
+    AR: { code: 'AR', name: 'Arapça',     costPerLevel: 4600 }
   };
 
   const LANG_LEVELS = ['Yok', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -137,407 +141,138 @@
     { id: 'football_academy', name: 'Kendi Futbol Okulun & Vakfın', cost: 650000, annualIncome: 18000, moraleBonus: 10, maxOwn: 1, desc: 'Toplumsal saygınlık, taraftar sevgisi ve teknik direktörlükte genç gelişimi bonusu kazandırır.' }
   ];
 
-  // 6 Countries x 3 Tiers = 18 Leagues, 12 clubs per tier = 216 authentic clubs
-  // Club format: [id, name, short, primaryColor, secondaryColor, crestStyle, baseOvr, finance(1-5)]
-  const COUNTRIES = {
-    TR: {
-      code: 'TR', name: 'Türkiye', lang: 'TR', cupName: 'Türkiye Kupası', ownershipRule: 'dernek',
-      uefaCoeff: 1.0,
-      tiers: [
-        {
-          tier: 1, name: 'Süper Lig', promote: 0, playout: 1, relegate: 2, ucl: 2, uel: 1, uecl: 1,
-          clubs: [
-            ['tr_gs', 'Galatasaray', 'GS', '#a31621', '#f5b700', 'halves', 79, 5],
-            ['tr_fb', 'Fenerbahçe', 'FB', '#0b2545', '#facc15', 'stripes', 79, 5],
-            ['tr_bjk', 'Beşiktaş', 'BJK', '#18181b', '#f8fafc', 'stripes', 76, 4],
-            ['tr_ts', 'Trabzonspor', 'TS', '#7f1d1d', '#38bdf8', 'stripes', 75, 4],
-            ['tr_bfk', 'Başakşehir FK', 'BFK', '#ea580c', '#1e3a8a', 'shield', 73, 4],
-            ['tr_sam', 'Samsunspor', 'SAM', '#dc2626', '#f8fafc', 'sash', 72, 3],
-            ['tr_goz', 'Göztepe', 'GÖZ', '#eab308', '#dc2626', 'halves', 72, 4],
-            ['tr_eyp', 'Eyüpspor', 'EYP', '#4c1d95', '#facc15', 'sash', 71, 3],
-            ['tr_kas', 'Kasımpaşa', 'KAS', '#1d4ed8', '#f8fafc', 'stripes', 70, 3],
-            ['tr_kon', 'Konyaspor', 'KON', '#15803d', '#f8fafc', 'stripes', 70, 3],
-            ['tr_ant', 'Antalyaspor', 'ANT', '#dc2626', '#f8fafc', 'chevron', 70, 3],
-            ['tr_riz', 'Çaykur Rizespor', 'RİZ', '#16a34a', '#2563eb', 'stripes', 69, 3]
-          ]
-        },
-        {
-          tier: 2, name: 'TFF 1. Lig', promote: 2, playout: 1, relegate: 2, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['tr_ank', 'MKE Ankaragücü', 'ANK', '#1e3a8a', '#facc15', 'stripes', 67, 3],
-            ['tr_koc', 'Kocaelispor', 'KOC', '#15803d', '#18181b', 'stripes', 67, 3],
-            ['tr_kar', 'Fatih Karagümrük', 'FKG', '#dc2626', '#18181b', 'stripes', 67, 3],
-            ['tr_gen', 'Gençlerbirliği', 'GB', '#dc2626', '#18181b', 'stripes', 66, 3],
-            ['tr_erz', 'Erzurumspor FK', 'ERZ', '#2563eb', '#f8fafc', 'halves', 65, 2],
-            ['tr_sak', 'Sakaryaspor', 'SAK', '#15803d', '#18181b', 'stripes', 65, 2],
-            ['tr_bol', 'Boluspor', 'BOL', '#dc2626', '#f8fafc', 'sash', 64, 2],
-            ['tr_ban', 'Bandırmaspor', 'BAN', '#7f1d1d', '#f8fafc', 'halves', 65, 2],
-            ['tr_man', 'Manisa FK', 'MFK', '#18181b', '#f8fafc', 'chevron', 64, 3],
-            ['tr_cor', 'Çorum FK', 'ÇOR', '#b91c1c', '#18181b', 'shield', 64, 2],
-            ['tr_umr', 'Ümraniyespor', 'ÜMR', '#dc2626', '#f8fafc', 'sash', 63, 2],
-            ['tr_pen', 'Pendikspor', 'PEN', '#dc2626', '#f8fafc', 'halves', 64, 2]
-          ]
-        },
-        {
-          tier: 3, name: 'TFF 2. Lig', promote: 2, playout: 0, relegate: 0, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['tr_bur', 'Bursaspor', 'BUR', '#15803d', '#f8fafc', 'stripes', 62, 2],
-            ['tr_alt', 'Altınordu', 'ALT', '#1e3a8a', '#dc2626', 'shield', 60, 3],
-            ['tr_buc', 'Bucaspor 1928', 'BUC', '#eab308', '#1e3a8a', 'stripes', 60, 2],
-            ['tr_van', 'Vanspor FK', 'VAN', '#dc2626', '#18181b', 'halves', 60, 2],
-            ['tr_sar', 'Sarıyer', 'SAR', '#2563eb', '#f8fafc', 'stripes', 59, 2],
-            ['tr_bat', 'Batman Petrolspor', 'BAT', '#dc2626', '#f8fafc', 'chevron', 59, 2],
-            ['tr_isk', 'İskenderunspor', 'İSK', '#ea580c', '#1e3a8a', 'sash', 59, 2],
-            ['tr_kas2', 'Kastamonuspor', 'KST', '#dc2626', '#18181b', 'stripes', 59, 1],
-            ['tr_ela', 'Elazığspor', 'ELZ', '#7f1d1d', '#f8fafc', 'halves', 59, 2],
-            ['tr_men', 'Menemen FK', 'MEN', '#eab308', '#1e3a8a', 'sash', 58, 2],
-            ['tr_ser', 'Serik Belediyespor', 'SER', '#15803d', '#f8fafc', 'shield', 58, 1],
-            ['tr_kar2', 'Karşıyaka', 'KSK', '#15803d', '#dc2626', 'halves', 59, 2]
-          ]
-        }
-      ]
-    },
+  // Real-world database compiled from Transfermarkt 2025/26 + JoseArroyave/Luukhopman Logo Catalogs
+  const COUNTRIES = global.KariyerWorldDB || {};
 
-    EN: {
-      code: 'EN', name: 'İngiltere', lang: 'EN', cupName: 'FA Cup', ownershipRule: 'private',
-      uefaCoeff: 1.35,
-      tiers: [
-        {
-          tier: 1, name: 'Premier League', promote: 0, playout: 0, relegate: 3, ucl: 4, uel: 1, uecl: 1,
-          clubs: [
-            ['en_mci', 'Manchester City', 'MCI', '#38bdf8', '#f8fafc', 'shield', 86, 5],
-            ['en_ars', 'Arsenal', 'ARS', '#dc2626', '#f8fafc', 'shield', 85, 5],
-            ['en_liv', 'Liverpool', 'LIV', '#b91c1c', '#facc15', 'shield', 85, 5],
-            ['en_che', 'Chelsea', 'CHE', '#1d4ed8', '#f8fafc', 'shield', 83, 5],
-            ['en_tot', 'Tottenham Hotspur', 'TOT', '#f8fafc', '#0f172a', 'sash', 82, 5],
-            ['en_mun', 'Manchester United', 'MUN', '#dc2626', '#18181b', 'shield', 82, 5],
-            ['en_new', 'Newcastle United', 'NEW', '#18181b', '#f8fafc', 'stripes', 81, 5],
-            ['en_avl', 'Aston Villa', 'AVL', '#7f1d1d', '#38bdf8', 'halves', 81, 4],
-            ['en_bha', 'Brighton & Hove', 'BHA', '#2563eb', '#f8fafc', 'stripes', 79, 4],
-            ['en_whu', 'West Ham United', 'WHU', '#7f1d1d', '#38bdf8', 'cross', 78, 4],
-            ['en_ful', 'Fulham', 'FUL', '#f8fafc', '#18181b', 'halves', 77, 4],
-            ['en_eve', 'Everton', 'EVE', '#1d4ed8', '#f8fafc', 'shield', 76, 3]
-          ]
-        },
-        {
-          tier: 2, name: 'EFL Championship', promote: 3, playout: 0, relegate: 3, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['en_lee', 'Leeds United', 'LEE', '#f8fafc', '#1d4ed8', 'shield', 74, 4],
-            ['en_sun', 'Sunderland', 'SUN', '#dc2626', '#f8fafc', 'stripes', 73, 4],
-            ['en_shu', 'Sheffield United', 'SHU', '#dc2626', '#18181b', 'stripes', 73, 3],
-            ['en_bur', 'Burnley', 'BUR', '#7f1d1d', '#38bdf8', 'halves', 73, 4],
-            ['en_mid', 'Middlesbrough', 'MID', '#dc2626', '#f8fafc', 'sash', 72, 3],
-            ['en_wba', 'West Bromwich', 'WBA', '#1e3a8a', '#f8fafc', 'stripes', 72, 3],
-            ['en_nor', 'Norwich City', 'NOR', '#eab308', '#15803d', 'halves', 71, 3],
-            ['en_cov', 'Coventry City', 'COV', '#38bdf8', '#f8fafc', 'stripes', 71, 3],
-            ['en_wat', 'Watford', 'WAT', '#eab308', '#18181b', 'chevron', 70, 3],
-            ['en_bri', 'Bristol City', 'BRC', '#dc2626', '#f8fafc', 'shield', 70, 3],
-            ['en_sto', 'Stoke City', 'STK', '#dc2626', '#f8fafc', 'stripes', 70, 3],
-            ['en_mil', 'Millwall', 'MIL', '#1e3a8a', '#f8fafc', 'shield', 69, 3]
-          ]
-        },
-        {
-          tier: 3, name: 'EFL League Two / One', promote: 3, playout: 0, relegate: 0, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['en_bir', 'Birmingham City', 'BIR', '#1d4ed8', '#f8fafc', 'shield', 66, 4],
-            ['en_wrx', 'Wrexham AFC', 'WRX', '#dc2626', '#f8fafc', 'chevron', 65, 4],
-            ['en_bol', 'Bolton Wanderers', 'BOL', '#f8fafc', '#1e3a8a', 'sash', 64, 3],
-            ['en_hud', 'Huddersfield Town', 'HUD', '#2563eb', '#f8fafc', 'stripes', 64, 3],
-            ['en_rea', 'Reading FC', 'REA', '#1d4ed8', '#f8fafc', 'stripes', 62, 2],
-            ['en_cha', 'Charlton Athletic', 'CHA', '#dc2626', '#f8fafc', 'shield', 63, 3],
-            ['en_bra', 'Bradford City', 'BRA', '#7f1d1d', '#f59e0b', 'stripes', 60, 2],
-            ['en_not', 'Notts County', 'NCO', '#18181b', '#f8fafc', 'stripes', 60, 2],
-            ['en_wim', 'AFC Wimbledon', 'WIM', '#1d4ed8', '#facc15', 'halves', 59, 2],
-            ['en_che2', 'Chesterfield', 'CHF', '#2563eb', '#f8fafc', 'shield', 59, 2],
-            ['en_sal', 'Salford City', 'SAL', '#dc2626', '#18181b', 'chevron', 59, 3],
-            ['en_col', 'Colchester United', 'COL', '#1d4ed8', '#f8fafc', 'stripes', 58, 2]
-          ]
-        }
-      ]
-    },
-
-    DE: {
-      code: 'DE', name: 'Almanya', lang: 'DE', cupName: 'DFB-Pokal', ownershipRule: '50+1',
-      uefaCoeff: 1.25,
-      tiers: [
-        {
-          tier: 1, name: 'Bundesliga', promote: 0, playout: 1, relegate: 2, ucl: 4, uel: 1, uecl: 1,
-          clubs: [
-            ['de_fcb', 'Bayern München', 'FCB', '#dc2626', '#f8fafc', 'chevron', 86, 5],
-            ['de_b04', 'Bayer Leverkusen', 'B04', '#18181b', '#dc2626', 'cross', 83, 5],
-            ['de_bvb', 'Borussia Dortmund', 'BVB', '#facc15', '#18181b', 'halves', 82, 5],
-            ['de_rbl', 'RB Leipzig', 'RBL', '#f8fafc', '#dc2626', 'shield', 81, 5],
-            ['de_vfb', 'VfB Stuttgart', 'VFB', '#f8fafc', '#dc2626', 'sash', 80, 4],
-            ['de_sge', 'Eintracht Frankfurt', 'SGE', '#18181b', '#dc2626', 'stripes', 80, 4],
-            ['de_scf', 'SC Freiburg', 'SCF', '#dc2626', '#18181b', 'halves', 78, 4],
-            ['de_bmg', 'Borussia M\'gladbach', 'BMG', '#18181b', '#16a34a', 'stripes', 77, 4],
-            ['de_svw', 'Werder Bremen', 'SVW', '#15803d', '#f8fafc', 'chevron', 76, 3],
-            ['de_m05', 'Mainz 05', 'M05', '#dc2626', '#f8fafc', 'sash', 76, 3],
-            ['de_fcu', 'Union Berlin', 'FCU', '#dc2626', '#facc15', 'stripes', 75, 3],
-            ['de_stp', 'FC St. Pauli', 'STP', '#5c3a21', '#f8fafc', 'shield', 74, 3]
-          ]
-        },
-        {
-          tier: 2, name: '2. Bundesliga', promote: 2, playout: 1, relegate: 2, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['de_hsv', 'Hamburger SV', 'HSV', '#1d4ed8', '#f8fafc', 'chevron', 73, 4],
-            ['de_koe', '1. FC Köln', 'KOE', '#dc2626', '#f8fafc', 'stripes', 73, 4],
-            ['de_s04', 'FC Schalke 04', 'S04', '#1d4ed8', '#f8fafc', 'shield', 71, 3],
-            ['de_bsc', 'Hertha BSC', 'BSC', '#2563eb', '#f8fafc', 'stripes', 71, 3],
-            ['de_f95', 'Fortuna Düsseldorf', 'F95', '#dc2626', '#f8fafc', 'halves', 71, 3],
-            ['de_h96', 'Hannover 96', 'H96', '#dc2626', '#15803d', 'shield', 70, 3],
-            ['de_ksc', 'Karlsruher SC', 'KSC', '#1d4ed8', '#f8fafc', 'sash', 70, 3],
-            ['de_fcn', '1. FC Nürnberg', 'FCN', '#7f1d1d', '#f8fafc', 'shield', 69, 3],
-            ['de_fck', '1. FC Kaiserslautern', 'FCK', '#b91c1c', '#f8fafc', 'halves', 69, 3],
-            ['de_pad', 'SC Paderborn 07', 'SCP', '#1d4ed8', '#18181b', 'stripes', 69, 3],
-            ['de_fcm', '1. FC Magdeburg', 'FCM', '#2563eb', '#f8fafc', 'stripes', 68, 3],
-            ['de_gre', 'Greuther Fürth', 'SGF', '#15803d', '#f8fafc', 'stripes', 68, 3]
-          ]
-        },
-        {
-          tier: 3, name: '3. Liga / Regionalliga', promote: 2, playout: 1, relegate: 0, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['de_sgd', 'Dynamo Dresden', 'SGD', '#facc15', '#18181b', 'stripes', 65, 3],
-            ['de_m60', 'TSV 1860 München', 'M60', '#38bdf8', '#f8fafc', 'stripes', 63, 2],
-            ['de_bie', 'Arminia Bielefeld', 'DSC', '#1d4ed8', '#18181b', 'sash', 64, 3],
-            ['de_han', 'Hansa Rostock', 'FCH', '#1d4ed8', '#f8fafc', 'halves', 63, 2],
-            ['de_rwe', 'Rot-Weiss Essen', 'RWE', '#dc2626', '#f8fafc', 'stripes', 62, 2],
-            ['de_saa', '1. FC Saarbrücken', 'FCS', '#1d4ed8', '#18181b', 'halves', 63, 2],
-            ['de_cot', 'Energie Cottbus', 'FCE', '#dc2626', '#f8fafc', 'shield', 61, 2],
-            ['de_aac', 'Alemannia Aachen', 'ALE', '#facc15', '#18181b', 'stripes', 61, 2],
-            ['de_wal', 'Waldhof Mannheim', 'SVW2', '#1d4ed8', '#18181b', 'stripes', 60, 2],
-            ['de_dui', 'MSV Duisburg', 'MSV', '#2563eb', '#f8fafc', 'stripes', 60, 2],
-            ['de_ofc', 'Kickers Offenbach', 'OFC', '#dc2626', '#f8fafc', 'chevron', 59, 2],
-            ['de_lok', 'Lokomotive Leipzig', 'LOK', '#1d4ed8', '#facc15', 'halves', 58, 1]
-          ]
-        }
-      ]
-    },
-
-    IT: {
-      code: 'IT', name: 'İtalya', lang: 'IT', cupName: 'Coppa Italia', ownershipRule: 'private',
-      uefaCoeff: 1.22,
-      tiers: [
-        {
-          tier: 1, name: 'Serie A', promote: 0, playout: 0, relegate: 3, ucl: 4, uel: 1, uecl: 1,
-          clubs: [
-            ['it_int', 'Inter Milano', 'INT', '#1d4ed8', '#18181b', 'stripes', 85, 5],
-            ['it_nap', 'SSC Napoli', 'NAP', '#38bdf8', '#f8fafc', 'shield', 83, 5],
-            ['it_ata', 'Atalanta BC', 'ATA', '#1d4ed8', '#18181b', 'stripes', 82, 4],
-            ['it_juv', 'Juventus', 'JUV', '#18181b', '#f8fafc', 'stripes', 82, 5],
-            ['it_mil', 'AC Milan', 'MIL', '#dc2626', '#18181b', 'stripes', 82, 5],
-            ['it_laz', 'SS Lazio', 'LAZ', '#38bdf8', '#f8fafc', 'halves', 80, 4],
-            ['it_rom', 'AS Roma', 'ROM', '#7f1d1d', '#f59e0b', 'halves', 80, 4],
-            ['it_fio', 'ACF Fiorentina', 'FIO', '#5b21b6', '#f8fafc', 'chevron', 79, 4],
-            ['it_bol', 'Bologna FC', 'BOL', '#991b1b', '#1e3a8a', 'stripes', 78, 4],
-            ['it_tor', 'Torino FC', 'TOR', '#7f1d1d', '#f8fafc', 'shield', 76, 3],
-            ['it_udi', 'Udinese Calcio', 'UDI', '#18181b', '#f8fafc', 'stripes', 75, 3],
-            ['it_gen', 'Genoa CFC', 'GEN', '#991b1b', '#1e3a8a', 'halves', 75, 3]
-          ]
-        },
-        {
-          tier: 2, name: 'Serie B', promote: 3, playout: 1, relegate: 2, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['it_sas', 'US Sassuolo', 'SAS', '#15803d', '#18181b', 'stripes', 73, 4],
-            ['it_pal', 'Palermo FC', 'PAL', '#ec4899', '#18181b', 'shield', 71, 4],
-            ['it_sam', 'UC Sampdoria', 'SAM', '#1d4ed8', '#f8fafc', 'sash', 70, 3],
-            ['it_cre', 'US Cremonese', 'CRE', '#9ca3af', '#dc2626', 'stripes', 71, 3],
-            ['it_pis', 'Pisa SC', 'PIS', '#1d4ed8', '#18181b', 'stripes', 71, 3],
-            ['it_spe', 'Spezia Calcio', 'SPE', '#f8fafc', '#18181b', 'shield', 70, 3],
-            ['it_bar', 'SSC Bari', 'BAR', '#dc2626', '#f8fafc', 'halves', 69, 3],
-            ['it_bre', 'Brescia Calcio', 'BRE', '#2563eb', '#f8fafc', 'chevron', 69, 2],
-            ['it_mod', 'Modena FC', 'MOD', '#facc15', '#1d4ed8', 'halves', 68, 3],
-            ['it_sal', 'US Salernitana', 'SAL', '#7f1d1d', '#f8fafc', 'shield', 69, 2],
-            ['it_ces', 'Cesena FC', 'CES', '#18181b', '#f8fafc', 'halves', 68, 2],
-            ['it_cat', 'US Catanzaro', 'CAT', '#facc15', '#dc2626', 'stripes', 68, 2]
-          ]
-        },
-        {
-          tier: 3, name: 'Serie C', promote: 3, playout: 0, relegate: 0, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['it_vic', 'LR Vicenza', 'VIC', '#dc2626', '#f8fafc', 'stripes', 63, 3],
-            ['it_pad', 'Calcio Padova', 'PAD', '#dc2626', '#f8fafc', 'shield', 63, 3],
-            ['it_cat2', 'Catania FC', 'CTN', '#dc2626', '#38bdf8', 'stripes', 63, 3],
-            ['it_ave', 'US Avellino', 'AVE', '#15803d', '#f8fafc', 'halves', 62, 2],
-            ['it_pes', 'Pescara Calcio', 'PES', '#38bdf8', '#f8fafc', 'stripes', 62, 2],
-            ['it_ter', 'Ternana Calcio', 'TER', '#dc2626', '#15803d', 'stripes', 62, 2],
-            ['it_ben', 'Benevento Calcio', 'BEN', '#facc15', '#dc2626', 'stripes', 62, 2],
-            ['it_per', 'AC Perugia', 'PER', '#dc2626', '#f8fafc', 'shield', 61, 2],
-            ['it_spa', 'SPAL Ferrara', 'SPA', '#38bdf8', '#f8fafc', 'stripes', 60, 2],
-            ['it_tri', 'US Triestina', 'TRI', '#dc2626', '#f8fafc', 'cross', 60, 2],
-            ['it_fog', 'Calcio Foggia', 'FOG', '#dc2626', '#18181b', 'stripes', 59, 1],
-            ['it_rim', 'Rimini FC', 'RIM', '#dc2626', '#f8fafc', 'halves', 59, 2]
-          ]
-        }
-      ]
-    },
-
-    ES: {
-      code: 'ES', name: 'İspanya', lang: 'ES', cupName: 'Copa del Rey', ownershipRule: 'mixed',
-      uefaCoeff: 1.28,
-      tiers: [
-        {
-          tier: 1, name: 'La Liga', promote: 0, playout: 0, relegate: 3, ucl: 4, uel: 1, uecl: 1,
-          clubs: [
-            ['es_rma', 'Real Madrid', 'RMA', '#f8fafc', '#f59e0b', 'sash', 87, 5],
-            ['es_fcb', 'FC Barcelona', 'BAR', '#1d4ed8', '#b91c1c', 'stripes', 85, 5],
-            ['es_atm', 'Atlético Madrid', 'ATM', '#dc2626', '#f8fafc', 'stripes', 83, 5],
-            ['es_ath', 'Athletic Bilbao', 'ATH', '#dc2626', '#f8fafc', 'stripes', 81, 4],
-            ['es_vil', 'Villarreal CF', 'VIL', '#facc15', '#1e3a8a', 'shield', 80, 4],
-            ['es_rso', 'Real Sociedad', 'RSO', '#2563eb', '#f8fafc', 'stripes', 80, 4],
-            ['es_bet', 'Real Betis', 'BET', '#15803d', '#f8fafc', 'stripes', 79, 4],
-            ['es_sev', 'Sevilla FC', 'SEV', '#f8fafc', '#dc2626', 'sash', 78, 4],
-            ['es_val', 'Valencia CF', 'VAL', '#f8fafc', '#ea580c', 'halves', 77, 3],
-            ['es_gir', 'Girona FC', 'GIR', '#dc2626', '#f8fafc', 'stripes', 78, 4],
-            ['es_cel', 'Celta Vigo', 'CEL', '#38bdf8', '#f8fafc', 'cross', 76, 3],
-            ['es_osa', 'CA Osasuna', 'OSA', '#b91c1c', '#1e3a8a', 'shield', 76, 3]
-          ]
-        },
-        {
-          tier: 2, name: 'Segunda División', promote: 3, playout: 0, relegate: 3, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['es_alm', 'UD Almería', 'ALM', '#dc2626', '#f8fafc', 'stripes', 73, 4],
-            ['es_gra', 'Granada CF', 'GRA', '#dc2626', '#f8fafc', 'stripes', 72, 3],
-            ['es_rac', 'Racing Santander', 'RAC', '#15803d', '#f8fafc', 'halves', 71, 3],
-            ['es_ovi', 'Real Oviedo', 'OVI', '#1d4ed8', '#f8fafc', 'shield', 71, 3],
-            ['es_spo', 'Sporting Gijón', 'SPG', '#dc2626', '#f8fafc', 'stripes', 71, 3],
-            ['es_zar', 'Real Zaragoza', 'ZAR', '#f8fafc', '#2563eb', 'sash', 70, 3],
-            ['es_dep', 'Deportivo La Coruña', 'DEP', '#1d4ed8', '#f8fafc', 'stripes', 70, 3],
-            ['es_mal', 'Málaga CF', 'MAL', '#38bdf8', '#f8fafc', 'stripes', 69, 3],
-            ['es_elc', 'Elche CF', 'ELC', '#f8fafc', '#15803d', 'sash', 70, 3],
-            ['es_lev', 'Levante UD', 'LEV', '#1e3a8a', '#b91c1c', 'stripes', 71, 3],
-            ['es_cad', 'Cádiz CF', 'CAD', '#facc15', '#1d4ed8', 'halves', 70, 3],
-            ['es_ten', 'CD Tenerife', 'TEN', '#2563eb', '#f8fafc', 'cross', 68, 2]
-          ]
-        },
-        {
-          tier: 3, name: 'Primera Federación', promote: 3, playout: 0, relegate: 0, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['es_mur', 'Real Murcia', 'MUR', '#b91c1c', '#f8fafc', 'shield', 63, 2],
-            ['es_her', 'Hércules CF', 'HER', '#1d4ed8', '#f8fafc', 'stripes', 62, 2],
-            ['es_ibz', 'UD Ibiza', 'IBZ', '#38bdf8', '#f8fafc', 'sash', 62, 3],
-            ['es_gim', 'Gimnàstic Tarragona', 'GIM', '#b91c1c', '#f8fafc', 'halves', 62, 2],
-            ['es_rec', 'Recreativo Huelva', 'REC', '#2563eb', '#f8fafc', 'stripes', 61, 2],
-            ['es_pon', 'SD Ponferradina', 'PON', '#1d4ed8', '#f8fafc', 'stripes', 62, 2],
-            ['es_and', 'FC Andorra', 'AND', '#1d4ed8', '#facc15', 'chevron', 62, 3],
-            ['es_cul', 'Cultural Leonesa', 'CUL', '#f8fafc', '#7f1d1d', 'shield', 61, 2],
-            ['es_ceut', 'AD Ceuta FC', 'CEU', '#f8fafc', '#18181b', 'halves', 60, 2],
-            ['es_lug', 'CD Lugo', 'LUG', '#dc2626', '#f8fafc', 'stripes', 60, 2],
-            ['es_alg', 'Algeciras CF', 'ALG', '#dc2626', '#f8fafc', 'stripes', 59, 1],
-            ['es_mar', 'Marbella FC', 'MAR', '#f8fafc', '#f59e0b', 'sash', 59, 2]
-          ]
-        }
-      ]
-    },
-
-    FR: {
-      code: 'FR', name: 'Fransa', lang: 'FR', cupName: 'Coupe de France', ownershipRule: 'private',
-      uefaCoeff: 1.15,
-      tiers: [
-        {
-          tier: 1, name: 'Ligue 1', promote: 0, playout: 1, relegate: 2, ucl: 3, uel: 1, uecl: 1,
-          clubs: [
-            ['fr_psg', 'Paris Saint-Germain', 'PSG', '#1e3a8a', '#dc2626', 'stripes', 85, 5],
-            ['fr_om',  'Olympique Marseille', 'OM',  '#f8fafc', '#38bdf8', 'shield', 81, 4],
-            ['fr_asm', 'AS Monaco', 'ASM', '#dc2626', '#f8fafc', 'sash', 81, 5],
-            ['fr_los', 'LOSC Lille', 'LOSC', '#dc2626', '#1e3a8a', 'chevron', 80, 4],
-            ['fr_ol',  'Olympique Lyonnais', 'OL', '#f8fafc', '#1d4ed8', 'sash', 79, 4],
-            ['fr_nic', 'OGC Nice', 'OGCN', '#dc2626', '#18181b', 'stripes', 78, 4],
-            ['fr_len', 'RC Lens', 'RCL', '#facc15', '#dc2626', 'stripes', 78, 4],
-            ['fr_ren', 'Stade Rennais', 'SRFC', '#dc2626', '#18181b', 'halves', 77, 4],
-            ['fr_str', 'RC Strasbourg', 'RCSA', '#2563eb', '#f8fafc', 'sash', 76, 4],
-            ['fr_rei', 'Stade de Reims', 'SDR', '#dc2626', '#f8fafc', 'halves', 75, 3],
-            ['fr_tou', 'Toulouse FC', 'TFC', '#5b21b6', '#f8fafc', 'stripes', 75, 3],
-            ['fr_nan', 'FC Nantes', 'FCN', '#facc15', '#15803d', 'shield', 74, 3]
-          ]
-        },
-        {
-          tier: 2, name: 'Ligue 2', promote: 2, playout: 1, relegate: 2, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['fr_pfc', 'Paris FC', 'PFC', '#1e3a8a', '#f8fafc', 'shield', 72, 4],
-            ['fr_lor', 'FC Lorient', 'FCL', '#ea580c', '#18181b', 'halves', 72, 3],
-            ['fr_met', 'FC Metz', 'FCM', '#7f1d1d', '#f8fafc', 'cross', 71, 3],
-            ['fr_gui', 'EA Guingamp', 'EAG', '#dc2626', '#18181b', 'halves', 69, 3],
-            ['fr_cae', 'SM Caen', 'SMC', '#1d4ed8', '#dc2626', 'stripes', 69, 3],
-            ['fr_bas', 'SC Bastia', 'SCB', '#2563eb', '#f8fafc', 'shield', 68, 2],
-            ['fr_ami', 'Amiens SC', 'ASC', '#f8fafc', '#18181b', 'sash', 68, 2],
-            ['fr_gre', 'Grenoble Foot 38', 'GF38', '#2563eb', '#f8fafc', 'halves', 68, 2],
-            ['fr_lav', 'Stade Lavallois', 'LAV', '#ea580c', '#18181b', 'shield', 67, 2],
-            ['fr_tro', 'ESTAC Troyes', 'EST', '#2563eb', '#f8fafc', 'stripes', 68, 3],
-            ['fr_aja', 'AC Ajaccio', 'ACA', '#dc2626', '#f8fafc', 'stripes', 67, 2],
-            ['fr_red', 'Red Star FC', 'RED', '#15803d', '#f8fafc', 'chevron', 67, 2]
-          ]
-        },
-        {
-          tier: 3, name: 'National', promote: 2, playout: 1, relegate: 0, ucl: 0, uel: 0, uecl: 0,
-          clubs: [
-            ['fr_soc', 'FC Sochaux', 'FCSM', '#facc15', '#1e3a8a', 'halves', 63, 2],
-            ['fr_val', 'Valenciennes FC', 'VAFC', '#dc2626', '#f8fafc', 'chevron', 62, 2],
-            ['fr_nan2', 'AS Nancy-Lorraine', 'ASNL', '#f8fafc', '#dc2626', 'stripes', 62, 2],
-            ['fr_dij', 'Dijon FCO', 'DFCO', '#dc2626', '#18181b', 'shield', 62, 2],
-            ['fr_lem', 'Le Mans FC', 'LMFC', '#dc2626', '#facc15', 'halves', 61, 2],
-            ['fr_orl', 'US Orléans', 'USO', '#facc15', '#dc2626', 'stripes', 60, 2],
-            ['fr_rou', 'FC Rouen', 'FCR', '#dc2626', '#f8fafc', 'shield', 60, 2],
-            ['fr_nim', 'Nîmes Olympique', 'NO', '#dc2626', '#f8fafc', 'sash', 60, 1],
-            ['fr_con', 'US Concarneau', 'USC', '#1d4ed8', '#dc2626', 'halves', 60, 2],
-            ['fr_ver', 'FC Versailles', 'FCV', '#1e3a8a', '#f8fafc', 'shield', 60, 3],
-            ['fr_bou', 'US Boulogne', 'USB', '#dc2626', '#18181b', 'stripes', 59, 2],
-            ['fr_cha2', 'LB Châteauroux', 'LBC', '#1d4ed8', '#dc2626', 'stripes', 59, 1]
-          ]
-        }
-      ]
+  // Logo URL resolver: fast jsDelivr global CDN -> GitHub Raw / Transfermarkt PNG -> SVG shield
+  function resolveClubLogoUrls(logoCode, tmId) {
+    const urls = [];
+    if (logoCode) {
+      if (logoCode.startsWith('j:')) {
+        const rel = logoCode.slice(2).split('/').map(encodeURIComponent).join('/');
+        urls.push(`https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/${rel}`);
+        urls.push(`https://raw.githubusercontent.com/JoseArroyave/football-logos/main/logos/${rel}`);
+      } else if (logoCode.startsWith('l:')) {
+        const rel = logoCode.slice(2).split('/').map(encodeURIComponent).join('/');
+        urls.push(`https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/${rel}`);
+        urls.push(`https://raw.githubusercontent.com/luukhopman/football-logos/master/logos/${rel}`);
+      } else if (logoCode.startsWith('t:')) {
+        urls.push(`https://tmssl.akamaized.net/images/wappen/head/${logoCode.slice(2)}.png`);
+      }
     }
-  };
+    if (tmId && (!logoCode || !logoCode.startsWith('t:'))) {
+      urls.push(`https://tmssl.akamaized.net/images/wappen/head/${tmId}.png`);
+    }
+    return urls;
+  }
 
-  // Extra European clubs for UCL/UEL/UECL realism
+  // 72 Worldwide Birth Nations across all 6 Continents!
+  // [code, name, flag, continent, lang, ovr, conf, namePool, c1, c2]
+  const BIRTH_NATIONS_RAW = [
+    // AVRUPA
+    ['TR', 'Türkiye',          '🇹🇷', 'Avrupa', 'TR', 80, 'UEFA', 'TR',     '#dc2626', '#f8fafc'],
+    ['DE', 'Almanya',          '🇩🇪', 'Avrupa', 'DE', 85, 'UEFA', 'DE',     '#f8fafc', '#18181b'],
+    ['EN', 'İngiltere',        '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'Avrupa', 'EN', 86, 'UEFA', 'EN',     '#f8fafc', '#dc2626'],
+    ['ES', 'İspanya',          '🇪🇸', 'Avrupa', 'ES', 87, 'UEFA', 'ES',     '#dc2626', '#facc15'],
+    ['FR', 'Fransa',           '🇫🇷', 'Avrupa', 'FR', 87, 'UEFA', 'FR',     '#1e3a8a', '#dc2626'],
+    ['IT', 'İtalya',           '🇮🇹', 'Avrupa', 'IT', 83, 'UEFA', 'IT',     '#2563eb', '#f8fafc'],
+    ['PT', 'Portekiz',         '🇵🇹', 'Avrupa', 'PT', 85, 'UEFA', 'PT',     '#b91c1c', '#15803d'],
+    ['NL', 'Hollanda',         '🇳🇱', 'Avrupa', 'NL', 84, 'UEFA', 'NL',     '#ea580c', '#18181b'],
+    ['BE', 'Belçika',          '🇧🇪', 'Avrupa', 'FR', 81, 'UEFA', 'FR',     '#dc2626', '#facc15'],
+    ['HR', 'Hırvatistan',      '🇭🇷', 'Avrupa', 'EN', 81, 'UEFA', 'SLAVIC', '#dc2626', '#f8fafc'],
+    ['CH', 'İsviçre',          '🇨🇭', 'Avrupa', 'DE', 79, 'UEFA', 'DE',     '#dc2626', '#f8fafc'],
+    ['AT', 'Avusturya',        '🇦🇹', 'Avrupa', 'DE', 79, 'UEFA', 'DE',     '#dc2626', '#f8fafc'],
+    ['DK', 'Danimarka',        '🇩🇰', 'Avrupa', 'EN', 79, 'UEFA', 'NORDIC', '#dc2626', '#f8fafc'],
+    ['SE', 'İsveç',            '🇸🇪', 'Avrupa', 'EN', 78, 'UEFA', 'NORDIC', '#facc15', '#1d4ed8'],
+    ['NO', 'Norveç',           '🇳🇴', 'Avrupa', 'EN', 79, 'UEFA', 'NORDIC', '#dc2626', '#1e3a8a'],
+    ['PL', 'Polonya',          '🇵🇱', 'Avrupa', 'EN', 77, 'UEFA', 'SLAVIC', '#f8fafc', '#dc2626'],
+    ['RS', 'Sırbistan',        '🇷🇸', 'Avrupa', 'EN', 78, 'UEFA', 'SLAVIC', '#b91c1c', '#1e3a8a'],
+    ['UA', 'Ukrayna',          '🇺🇦', 'Avrupa', 'EN', 78, 'UEFA', 'SLAVIC', '#2563eb', '#facc15'],
+    ['SC', 'İskoçya',          '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'Avrupa', 'EN', 76, 'UEFA', 'EN',     '#1e3a8a', '#f8fafc'],
+    ['GR', 'Yunanistan',       '🇬🇷', 'Avrupa', 'EN', 77, 'UEFA', 'IT',     '#2563eb', '#f8fafc'],
+    ['CZ', 'Çekya',            '🇨🇿', 'Avrupa', 'DE', 77, 'UEFA', 'SLAVIC', '#dc2626', '#1e3a8a'],
+    ['HU', 'Macaristan',       '🇭🇺', 'Avrupa', 'DE', 76, 'UEFA', 'SLAVIC', '#dc2626', '#15803d'],
+    ['RO', 'Romanya',          '🇷🇴', 'Avrupa', 'IT', 76, 'UEFA', 'IT',     '#facc15', '#1d4ed8'],
+    ['SK', 'Slovakya',         '🇸🇰', 'Avrupa', 'DE', 75, 'UEFA', 'SLAVIC', '#2563eb', '#dc2626'],
+    ['BA', 'Bosna-Hersek',     '🇧🇦', 'Avrupa', 'DE', 74, 'UEFA', 'SLAVIC', '#1d4ed8', '#facc15'],
+    ['AL', 'Arnavutluk',       '🇦🇱', 'Avrupa', 'IT', 74, 'UEFA', 'TR',     '#b91c1c', '#18181b'],
+    ['XK', 'Kosova',           '🇽🇰', 'Avrupa', 'TR', 72, 'UEFA', 'TR',     '#1d4ed8', '#f59e0b'],
+    ['AZ', 'Azerbaycan',       '🇦🇿', 'Avrupa', 'TR', 70, 'UEFA', 'TR',     '#38bdf8', '#dc2626'],
+    ['GE', 'Gürcistan',        '🇬🇪', 'Avrupa', 'EN', 76, 'UEFA', 'SLAVIC', '#f8fafc', '#dc2626'],
+    ['WA', 'Galler',           '🏴󠁧󠁢󠁷󠁬󠁳󠁿', 'Avrupa', 'EN', 76, 'UEFA', 'EN',     '#dc2626', '#15803d'],
+    ['IE', 'İrlanda',          '🇮🇪', 'Avrupa', 'EN', 75, 'UEFA', 'EN',     '#15803d', '#f8fafc'],
+    ['IS', 'İzlanda',          '🇮🇸', 'Avrupa', 'EN', 73, 'UEFA', 'NORDIC', '#1d4ed8', '#dc2626'],
+    ['FI', 'Finlandiya',       '🇫🇮', 'Avrupa', 'EN', 73, 'UEFA', 'NORDIC', '#f8fafc', '#1d4ed8'],
+    ['BG', 'Bulgaristan',      '🇧🇬', 'Avrupa', 'EN', 72, 'UEFA', 'SLAVIC', '#15803d', '#dc2626'],
+    ['SI', 'Slovenya',         '🇸🇮', 'Avrupa', 'DE', 75, 'UEFA', 'SLAVIC', '#f8fafc', '#2563eb'],
+    ['MK', 'Kuzey Makedonya',  '🇲🇰', 'Avrupa', 'TR', 72, 'UEFA', 'SLAVIC', '#dc2626', '#facc15'],
+
+    // GÜNEY AMERİKA
+    ['BR', 'Brezilya',         '🇧🇷', 'Güney Amerika', 'PT', 86, 'CONMEBOL', 'PT', '#facc15', '#15803d'],
+    ['AR', 'Arjantin',         '🇦🇷', 'Güney Amerika', 'ES', 87, 'CONMEBOL', 'ES', '#38bdf8', '#f8fafc'],
+    ['UY', 'Uruguay',          '🇺🇾', 'Güney Amerika', 'ES', 82, 'CONMEBOL', 'ES', '#38bdf8', '#18181b'],
+    ['CO', 'Kolombiya',        '🇨🇴', 'Güney Amerika', 'ES', 82, 'CONMEBOL', 'ES', '#facc15', '#1d4ed8'],
+    ['EC', 'Ekvador',          '🇪🇨', 'Güney Amerika', 'ES', 79, 'CONMEBOL', 'ES', '#facc15', '#1e3a8a'],
+    ['CL', 'Şili',             '🇨🇱', 'Güney Amerika', 'ES', 77, 'CONMEBOL', 'ES', '#dc2626', '#1d4ed8'],
+    ['PY', 'Paraguay',         '🇵🇾', 'Güney Amerika', 'ES', 76, 'CONMEBOL', 'ES', '#dc2626', '#f8fafc'],
+    ['PE', 'Peru',             '🇵🇪', 'Güney Amerika', 'ES', 75, 'CONMEBOL', 'ES', '#f8fafc', '#dc2626'],
+    ['VE', 'Venezuela',        '🇻🇪', 'Güney Amerika', 'ES', 75, 'CONMEBOL', 'ES', '#7f1d1d', '#facc15'],
+    ['BO', 'Bolivya',          '🇧🇴', 'Güney Amerika', 'ES', 71, 'CONMEBOL', 'ES', '#15803d', '#facc15'],
+
+    // KUZEY & ORTA AMERİKA
+    ['US', 'ABD',              '🇺🇸', 'Kuzey Amerika', 'EN', 79, 'CONCACAF', 'EN', '#1e3a8a', '#dc2626'],
+    ['MX', 'Meksika',          '🇲🇽', 'Kuzey Amerika', 'ES', 79, 'CONCACAF', 'ES', '#15803d', '#dc2626'],
+    ['CA', 'Kanada',           '🇨🇦', 'Kuzey Amerika', 'EN', 77, 'CONCACAF', 'EN', '#dc2626', '#f8fafc'],
+    ['CR', 'Kosta Rika',       '🇨🇷', 'Kuzey Amerika', 'ES', 74, 'CONCACAF', 'ES', '#dc2626', '#1d4ed8'],
+    ['JM', 'Jamaika',          '🇯🇲', 'Kuzey Amerika', 'EN', 73, 'CONCACAF', 'EN', '#facc15', '#15803d'],
+    ['PA', 'Panama',           '🇵🇦', 'Kuzey Amerika', 'ES', 73, 'CONCACAF', 'ES', '#dc2626', '#2563eb'],
+
+    // AFRİKA
+    ['MA', 'Fas',              '🇲🇦', 'Afrika', 'FR', 81, 'CAF', 'ARABIC',  '#b91c1c', '#15803d'],
+    ['SN', 'Senegal',          '🇸🇳', 'Afrika', 'FR', 80, 'CAF', 'AFRICAN', '#15803d', '#facc15'],
+    ['NG', 'Nijerya',          '🇳🇬', 'Afrika', 'EN', 79, 'CAF', 'AFRICAN', '#15803d', '#f8fafc'],
+    ['CI', 'Fildişi Sahili',   '🇨🇮', 'Afrika', 'FR', 79, 'CAF', 'AFRICAN', '#ea580c', '#15803d'],
+    ['EG', 'Mısır',            '🇪🇬', 'Afrika', 'AR', 78, 'CAF', 'ARABIC',  '#dc2626', '#18181b'],
+    ['DZ', 'Cezayir',          '🇩🇿', 'Afrika', 'FR', 78, 'CAF', 'ARABIC',  '#15803d', '#f8fafc'],
+    ['CM', 'Kamerun',          '🇨🇲', 'Afrika', 'FR', 77, 'CAF', 'AFRICAN', '#15803d', '#dc2626'],
+    ['GH', 'Gana',             '🇬🇭', 'Afrika', 'EN', 76, 'CAF', 'AFRICAN', '#f8fafc', '#18181b'],
+    ['TN', 'Tunus',            '🇹🇳', 'Afrika', 'FR', 75, 'CAF', 'ARABIC',  '#dc2626', '#f8fafc'],
+    ['ML', 'Mali',             '🇲🇱', 'Afrika', 'FR', 75, 'CAF', 'AFRICAN', '#15803d', '#facc15'],
+    ['ZA', 'Güney Afrika',     '🇿🇦', 'Afrika', 'EN', 74, 'CAF', 'AFRICAN', '#facc15', '#15803d'],
+    ['CD', 'Demokratik Kongo', '🇨🇩', 'Afrika', 'FR', 75, 'CAF', 'AFRICAN', '#2563eb', '#dc2626'],
+
+    // ASYA & OKYANUSYA
+    ['JP', 'Japonya',          '🇯🇵', 'Asya', 'JP', 81, 'AFC', 'EAST_ASIA', '#1e3a8a', '#f8fafc'],
+    ['KR', 'Güney Kore',       '🇰🇷', 'Asya', 'EN', 80, 'AFC', 'EAST_ASIA', '#dc2626', '#1e3a8a'],
+    ['IR', 'İran',             '🇮🇷', 'Asya', 'AR', 78, 'AFC', 'ARABIC',    '#f8fafc', '#15803d'],
+    ['SA', 'Suudi Arabistan',  '🇸🇦', 'Asya', 'AR', 76, 'AFC', 'ARABIC',    '#15803d', '#f8fafc'],
+    ['UZ', 'Özbekistan',       '🇺🇿', 'Asya', 'TR', 74, 'AFC', 'TR',        '#38bdf8', '#f8fafc'],
+    ['QA', 'Katar',            '🇶🇦', 'Asya', 'AR', 74, 'AFC', 'ARABIC',    '#7f1d1d', '#f8fafc'],
+    ['IQ', 'Irak',             '🇮🇶', 'Asya', 'AR', 73, 'AFC', 'ARABIC',    '#15803d', '#f8fafc'],
+    ['AU', 'Avustralya',       '🇦🇺', 'Okyanusya', 'EN', 77, 'AFC', 'EN',   '#facc15', '#15803d'],
+    ['NZ', 'Yeni Zelanda',     '🇳🇿', 'Okyanusya', 'EN', 72, 'OFC', 'EN',   '#f8fafc', '#18181b']
+  ];
+
+  const BIRTH_NATIONS = {};
+  const NATIONAL_TEAMS = [];
+  for (const r of BIRTH_NATIONS_RAW) {
+    const obj = {
+      code: r[0], name: r[1], flag: r[2], continent: r[3], lang: r[4],
+      ovr: r[5], conf: r[6], namePool: r[7], c1: r[8], c2: r[9], style: 'shield'
+    };
+    BIRTH_NATIONS[r[0]] = obj;
+    NATIONAL_TEAMS.push(obj);
+  }
+
+  // Extra European clubs for UCL/UEL/UECL depth
   const EXTRA_EURO_CLUBS = [
-    { id: 'eu_ben', name: 'SL Benfica', short: 'SLB', c1: '#dc2626', c2: '#f8fafc', style: 'shield', ovr: 81 },
-    { id: 'eu_por', name: 'FC Porto', short: 'FCP', c1: '#1d4ed8', c2: '#f8fafc', style: 'stripes', ovr: 80 },
-    { id: 'eu_spo', name: 'Sporting CP', short: 'SCP', c1: '#15803d', c2: '#f8fafc', style: 'stripes', ovr: 81 },
-    { id: 'eu_psv', name: 'PSV Eindhoven', short: 'PSV', c1: '#dc2626', c2: '#f8fafc', style: 'stripes', ovr: 79 },
-    { id: 'eu_aja', name: 'AFC Ajax', short: 'AJA', c1: '#f8fafc', c2: '#dc2626', style: 'stripes', ovr: 79 },
-    { id: 'eu_fey', name: 'Feyenoord', short: 'FEY', c1: '#dc2626', c2: '#f8fafc', style: 'halves', ovr: 78 },
-    { id: 'eu_bru', name: 'Club Brugge', short: 'CLU', c1: '#1d4ed8', c2: '#18181b', style: 'stripes', ovr: 77 },
-    { id: 'eu_cel', name: 'Celtic FC', short: 'CEL', c1: '#15803d', c2: '#f8fafc', style: 'stripes', ovr: 76 },
-    { id: 'eu_ran', name: 'Rangers FC', short: 'RAN', c1: '#1d4ed8', c2: '#f8fafc', style: 'shield', ovr: 75 },
-    { id: 'eu_oly', name: 'Olympiakos', short: 'OLY', c1: '#dc2626', c2: '#f8fafc', style: 'stripes', ovr: 76 },
-    { id: 'eu_sal', name: 'RB Salzburg', short: 'SAL', c1: '#dc2626', c2: '#f8fafc', style: 'halves', ovr: 76 },
-    { id: 'eu_sha', name: 'Shakhtar Donetsk', short: 'SHA', c1: '#ea580c', c2: '#18181b', style: 'stripes', ovr: 75 },
-    { id: 'eu_fck', name: 'FC København', short: 'FCK', c1: '#f8fafc', c2: '#1d4ed8', style: 'shield', ovr: 75 },
-    { id: 'eu_sla', name: 'Slavia Prag', short: 'SLA', c1: '#dc2626', c2: '#f8fafc', style: 'halves', ovr: 75 },
-    { id: 'eu_din', name: 'Dinamo Zagreb', short: 'DIN', c1: '#1d4ed8', c2: '#f8fafc', style: 'shield', ovr: 74 },
-    { id: 'eu_bod', name: 'Bodø/Glimt', short: 'BOD', c1: '#facc15', c2: '#18181b', style: 'halves', ovr: 74 }
+    { id: 'eu_sha', name: 'Shakhtar Donetsk', short: 'SHA', c1: '#ea580c', c2: '#18181b', style: 'stripes', ovr: 76, logoCode: 'j:ukraine/Shakhtar_Donetsk.svg' },
+    { id: 'eu_fck', name: 'FC København',     short: 'FCK', c1: '#f8fafc', c2: '#1d4ed8', style: 'shield',  ovr: 76, logoCode: 'j:denmark/FC_Copenhagen.svg' },
+    { id: 'eu_sla', name: 'Slavia Prag',      short: 'SLA', c1: '#dc2626', c2: '#f8fafc', style: 'halves',  ovr: 76, logoCode: 'j:czech-republic/Slavia_Prague.svg' },
+    { id: 'eu_bod', name: 'Bodø/Glimt',       short: 'BOD', c1: '#facc15', c2: '#18181b', style: 'halves',  ovr: 76, logoCode: 'j:norway/Bodø_Glimt.svg' }
   ];
 
-  // National teams for EURO & World Cup tournaments
-  const NATIONAL_TEAMS = [
-    { code: 'TR', name: 'Türkiye',     c1: '#dc2626', c2: '#f8fafc', style: 'shield', ovr: 79, conf: 'UEFA' },
-    { code: 'EN', name: 'İngiltere',   c1: '#f8fafc', c2: '#dc2626', style: 'cross',  ovr: 85, conf: 'UEFA' },
-    { code: 'DE', name: 'Almanya',     c1: '#f8fafc', c2: '#18181b', style: 'sash',   ovr: 85, conf: 'UEFA' },
-    { code: 'IT', name: 'İtalya',      c1: '#2563eb', c2: '#f8fafc', style: 'shield', ovr: 82, conf: 'UEFA' },
-    { code: 'ES', name: 'İspanya',     c1: '#dc2626', c2: '#facc15', style: 'halves', ovr: 86, conf: 'UEFA' },
-    { code: 'FR', name: 'Fransa',      c1: '#1e3a8a', c2: '#dc2626', style: 'stripes',ovr: 86, conf: 'UEFA' },
-    { code: 'PT', name: 'Portekiz',    c1: '#b91c1c', c2: '#15803d', style: 'halves', ovr: 84, conf: 'UEFA' },
-    { code: 'NL', name: 'Hollanda',    c1: '#ea580c', c2: '#18181b', style: 'shield', ovr: 83, conf: 'UEFA' },
-    { code: 'BE', name: 'Belçika',     c1: '#dc2626', c2: '#facc15', style: 'chevron',ovr: 80, conf: 'UEFA' },
-    { code: 'HR', name: 'Hırvatistan', c1: '#dc2626', c2: '#f8fafc', style: 'cross',  ovr: 80, conf: 'UEFA' },
-    { code: 'CH', name: 'İsviçre',     c1: '#dc2626', c2: '#f8fafc', style: 'cross',  ovr: 78, conf: 'UEFA' },
-    { code: 'DK', name: 'Danimarka',   c1: '#dc2626', c2: '#f8fafc', style: 'cross',  ovr: 79, conf: 'UEFA' },
-    { code: 'AT', name: 'Avusturya',   c1: '#dc2626', c2: '#f8fafc', style: 'stripes',ovr: 78, conf: 'UEFA' },
-    { code: 'RS', name: 'Sırbistan',   c1: '#b91c1c', c2: '#1e3a8a', style: 'halves', ovr: 77, conf: 'UEFA' },
-    { code: 'PL', name: 'Polonya',     c1: '#f8fafc', c2: '#dc2626', style: 'halves', ovr: 76, conf: 'UEFA' },
-    { code: 'UA', name: 'Ukrayna',     c1: '#2563eb', c2: '#facc15', style: 'halves', ovr: 77, conf: 'UEFA' },
-    { code: 'AR', name: 'Arjantin',    c1: '#38bdf8', c2: '#f8fafc', style: 'stripes',ovr: 86, conf: 'WORLD' },
-    { code: 'BR', name: 'Brezilya',    c1: '#facc15', c2: '#15803d', style: 'chevron',ovr: 85, conf: 'WORLD' },
-    { code: 'UY', name: 'Uruguay',     c1: '#38bdf8', c2: '#18181b', style: 'shield', ovr: 82, conf: 'WORLD' },
-    { code: 'CO', name: 'Kolombiya',   c1: '#facc15', c2: '#1d4ed8', style: 'halves', ovr: 81, conf: 'WORLD' },
-    { code: 'MA', name: 'Fas',         c1: '#b91c1c', c2: '#15803d', style: 'shield', ovr: 80, conf: 'WORLD' },
-    { code: 'JP', name: 'Japonya',     c1: '#1e3a8a', c2: '#f8fafc', style: 'sash',   ovr: 79, conf: 'WORLD' },
-    { code: 'US', name: 'ABD',         c1: '#1e3a8a', c2: '#dc2626', style: 'stripes',ovr: 78, conf: 'WORLD' },
-    { code: 'SN', name: 'Senegal',     c1: '#15803d', c2: '#facc15', style: 'sash',   ovr: 78, conf: 'WORLD' }
-  ];
-
-  // Realistic Name Pools per country
+  // Realistic Global Name Pools
   const NAMES = {
     TR: {
       first: ['Kerem', 'Arda', 'Yunus', 'Emirhan', 'Barış', 'Kaan', 'Mert', 'Semih', 'Eren', 'Taha', 'Oğuz', 'Berat', 'İsmail', 'Can', 'Deniz', 'Umut', 'Yusuf', 'Ömer', 'Burak', 'Selim', 'Hakan', 'Alper', 'Doruk', 'Cem'],
@@ -556,12 +291,40 @@
       last:  ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Marino', 'Greco', 'Bruno', 'Gallo', 'Conti', 'De Luca', 'Mancini', 'Costa', 'Giordano', 'Rizzo']
     },
     ES: {
-      first: ['Alejandro', 'Pablo', 'Adrián', 'Álvaro', 'Hugo', 'Daniel', 'Javier', 'Sergio', 'Mario', 'David', 'Diego', 'Raúl', 'Carlos', 'Iker', 'Unai', 'Gorka', 'Marcos', 'Rubén'],
-      last:  ['García', 'Fernández', 'González', 'Rodríguez', 'López', 'Martínez', 'Sánchez', 'Pérez', 'Gómez', 'Martín', 'Jiménez', 'Ruiz', 'Hernández', 'Díaz', 'Moreno', 'Muñoz', 'Navarro', 'Torres']
+      first: ['Alejandro', 'Pablo', 'Adrián', 'Álvaro', 'Hugo', 'Daniel', 'Javier', 'Sergio', 'Mario', 'David', 'Diego', 'Raúl', 'Carlos', 'Iker', 'Unai', 'Mateo', 'Julián', 'Enzo'],
+      last:  ['García', 'Fernández', 'González', 'Rodríguez', 'López', 'Martínez', 'Sánchez', 'Pérez', 'Gómez', 'Martín', 'Jiménez', 'Ruiz', 'Hernández', 'Díaz', 'Moreno', 'Alvarez', 'Navarro', 'Torres']
     },
     FR: {
       first: ['Lucas', 'Hugo', 'Théo', 'Enzo', 'Nathan', 'Mathis', 'Louis', 'Jules', 'Raphaël', 'Clément', 'Maxime', 'Baptiste', 'Yanis', 'Ibrahim', 'Moussa', 'Kylian', 'Adrien', 'Romain'],
       last:  ['Martin', 'Bernard', 'Thomas', 'Petit', 'Robert', 'Richard', 'Durand', 'Dubois', 'Moreau', 'Laurent', 'Simon', 'Michel', 'Lefebvre', 'Leroy', 'Roux', 'Fournier', 'Diallo', 'Traoré']
+    },
+    PT: {
+      first: ['Gabriel', 'Lucas', 'Matheus', 'Pedro', 'Rafael', 'Vinícius', 'Bruno', 'Tiago', 'Diogo', 'João', 'Rodrigo', 'Bernardo', 'André', 'Caio', 'Felipe', 'Gustavo'],
+      last:  ['Silva', 'Santos', 'Oliveira', 'Souza', 'Pereira', 'Costa', 'Rodrigues', 'Almeida', 'Nascimento', 'Lima', 'Araújo', 'Fernandes', 'Carvalho', 'Gomes', 'Ribeiro', 'Teixeira']
+    },
+    NL: {
+      first: ['Daan', 'Sem', 'Milan', 'Luuk', 'Bram', 'Stijn', 'Tijjani', 'Cody', 'Joris', 'Wout', 'Sven', 'Koen', 'Thijs', 'Mats'],
+      last:  ['de Jong', 'Jansen', 'de Vries', 'van Dijk', 'Bakker', 'Visser', 'Smit', 'Meijer', 'de Boer', 'Mulder', 'Bos', 'van den Berg', 'Kramer', 'Hendriks']
+    },
+    NORDIC: {
+      first: ['Emil', 'Viktor', 'Erik', 'Kasper', 'Mikkel', 'Sander', 'Magnus', 'Martin', 'Oskar', 'Filip', 'Anders', 'Jonas', 'Alexander', 'Isak'],
+      last:  ['Johansson', 'Andersson', 'Lindholm', 'Nielsen', 'Jensen', 'Hansen', 'Olsen', 'Solberg', 'Bergström', 'Larsson', 'Eriksen', 'Holm', 'Nyström', 'Dahl']
+    },
+    SLAVIC: {
+      first: ['Luka', 'Marko', 'Nikola', 'Ivan', 'Stefan', 'Filip', 'Matej', 'Jakub', 'Piotr', 'Kamil', 'Tomasz', 'Milan', 'Davor', 'Josip'],
+      last:  ['Kovačić', 'Novak', 'Petrović', 'Horvat', 'Kowalski', 'Zieliński', 'Jović', 'Babić', 'Dvořák', 'Szymański', 'Milošević', 'Vuković', 'Popović', 'Kamiński']
+    },
+    AFRICAN: {
+      first: ['Samuel', 'Victor', 'Sadio', 'Ismaïla', 'Pape', 'Franck', 'Wilfried', 'Kelechi', 'Mohammed', 'Ibrahim', 'Boulaye', 'Cheikh', 'Taye', 'Kudus'],
+      last:  ['Diop', 'Ndiaye', 'Osimhen', 'Mensah', 'Kessié', 'Touré', 'Cissé', 'Camara', 'Koné', 'Bamba', 'Sarr', 'Gueye', 'Ndidi', 'Boateng']
+    },
+    EAST_ASIA: {
+      first: ['Takefusa', 'Kaoru', 'Ritsu', 'Daichi', 'Takumi', 'Ao', 'Min-Jae', 'Heung-Min', 'Kang-In', 'Hwang', 'Yuki', 'Ren', 'Haruto', 'Sota'],
+      last:  ['Sato', 'Suzuki', 'Takahashi', 'Tanaka', 'Watanabe', 'Ito', 'Nakamura', 'Kobayashi', 'Kim', 'Lee', 'Park', 'Son', 'Jung', 'Choi']
+    },
+    ARABIC: {
+      first: ['Achraf', 'Hakim', 'Youssef', 'Sofyan', 'Riyad', 'Salem', 'Omar', 'Karim', 'Mehdi', 'Tarek', 'Amine', 'Nabil', 'Sami', 'Azzedine'],
+      last:  ['Hakimi', 'Ziyech', 'En-Nesyri', 'Amrabat', 'Mahrez', 'Al-Dawsari', 'Salah', 'Marmoush', 'Bennacer', 'Benrahma', 'Ounahi', 'Brahimi', 'El-Kaabi', 'Kanno']
     }
   };
 
@@ -1466,6 +1229,8 @@
     PERSONAL_STAFF,
     INVESTMENTS,
     COUNTRIES,
+    BIRTH_NATIONS,
+    resolveClubLogoUrls,
     EXTRA_EURO_CLUBS,
     NATIONAL_TEAMS,
     NAMES,
