@@ -111,7 +111,8 @@
   }
 
   function closeModal() {
-    document.getElementById('modal-box').classList.remove('modal-wide');
+    stopLive();
+    document.getElementById('modal-box').classList.remove('modal-wide', 'modal-live');
     document.getElementById('modal-backdrop').classList.add('hidden');
   }
 
@@ -546,6 +547,17 @@
                   <button type="button" class="approach-btn ${s.matchApproach === 'control' ? 'active' : ''}" data-approach="control">🛡️ Kontrollü</button>
                 </div>
               </div>` : ''}
+            ${s.mode === 'player' && next && next.opp && !isInjured ? (() => {
+              const sc = Math.round(E.calcStartChance(s) * 100);
+              const lbl = sc >= 75 ? 'İlk 11 kesin gibi' : sc >= 50 ? 'İlk 11 adayı' : sc >= 30 ? 'Rotasyon · 2. yarı şansı' : 'Yedek kulübesi';
+              const cls = sc >= 75 ? 'badge-role' : sc >= 50 ? 'badge-info' : sc >= 30 ? 'badge-neutral' : 'badge-danger';
+              return `
+              <div class="approach-row">
+                <span class="ctrl-lbl">Beklenen Rol</span>
+                <span class="badge ${cls}" title="Form, hoca güveni, yorgunluk ve taktik uyumuna göre ilk 11 ihtimalin">${lbl} · %${sc}</span>
+                ${s.player.fatigue > 72 ? '<span class="badge badge-danger" title="Yorgunluk yüksek: hoca seni dinlendirip oyuna sonradan alabilir">🔋 Yorgun</span>' : ''}
+              </div>`;
+            })() : ''}
             ${s.mode === 'player' ? `
               <div class="approach-row">
                 <span class="ctrl-lbl">İdman</span>
@@ -558,6 +570,7 @@
             <button type="button" class="btn-primary" id="btn-play-week">${playBtnLabel}</button>
             <button type="button" class="btn-secondary btn-sm" id="btn-sim-4w">⏭ 4 Hafta Geç</button>
             <button type="button" class="btn-ghost btn-sm" id="btn-sim-window">⏩ Döneme Atla</button>
+            ${next && next.opp ? `<button type="button" class="btn-ghost btn-sm ${s.liveMatch === false ? '' : 'is-on'}" id="btn-toggle-live" title="Maça Çık dediğinde maçı dakika dakika canlı izle">📺 Canlı: ${s.liveMatch === false ? 'Kapalı' : 'Açık'}</button>` : ''}
             ${s.mode === 'player' ? `<button type="button" class="btn-ghost btn-sm" data-jump-tab="profile">📊 FM Kartım</button>` : ''}
           </div>
         </div>
@@ -587,8 +600,14 @@
       });
     });
     root.querySelector('#btn-play-week')?.addEventListener('click', () => {
-      E.advanceWeek(STATE);
+      const res = E.advanceWeek(STATE);
       renderAll();
+      if (res?.match && STATE.lastMatch?.detail && STATE.liveMatch !== false) openLiveMatch(STATE.lastMatch);
+    });
+    root.querySelector('#btn-toggle-live')?.addEventListener('click', () => {
+      STATE.liveMatch = STATE.liveMatch === false;
+      E.saveToSlot(STATE);
+      renderStoryTab();
     });
     root.querySelector('#btn-sim-4w')?.addEventListener('click', () => {
       const res = E.quickSimWeeks(STATE, 4, false);
@@ -622,6 +641,7 @@
     const homeEvents = (lm.events || []).filter(e => e.side === 'home');
     const awayEvents = (lm.events || []).filter(e => e.side === 'away');
     const hasGoals = homeEvents.length > 0 || awayEvents.length > 0;
+    const d = lm.detail;
 
     const renderGoalList = (list, side) => {
       if (!list.length) return '<div class="sb-goal-empty">—</div>';
@@ -634,11 +654,14 @@
       }).join('');
     };
 
+    const roleChip = !lm.isManager && lm.played && lm.roleText
+      ? `<span class="badge ${lm.role === 'sub' ? 'badge-info' : 'badge-neutral'}">${lm.role === 'sub' ? '🔁' : '⏱'} ${escapeHtml(lm.roleText)}</span>` : '';
+
     box.innerHTML = `
       <div class="scoreboard-card">
         <div class="panel-header sb-card-head">
           <h3>Son Maç · ${escapeHtml(lm.compName)}</h3>
-          <span class="panel-meta">Hafta ${lm.week}</span>
+          <span class="panel-meta">${d ? `İY ${d.ht[0]}-${d.ht[1]} · ` : ''}Hafta ${lm.week}</span>
         </div>
         <div class="scoreboard-main">
           <div class="sb-team">${renderCrestSVG(home, 28)}<span>${escapeHtml(home.name)}</span></div>
@@ -651,20 +674,496 @@
             <div class="sb-goals-divider" aria-hidden="true"></div>
             <div class="sb-goals-col away">${renderGoalList(awayEvents, 'away')}</div>
           </div>` : '<div class="sb-timeline-empty">Golsüz ve taktiksel bir 90 dakika.</div>'}
-        <div class="sb-player-bar">
+        <div class="sb-player-bar sb-player-bar-flex">
+          <div class="sb-pb-main">
           ${lm.isManager
             ? `<span><strong>TD Sonucu:</strong> <span class="badge ${lm.resultText === 'GALİBİYET' ? 'badge-role' : lm.resultText === 'MAĞLUBİYET' ? 'badge-danger' : 'badge-neutral'}">${lm.resultText}</span></span><span class="tb-muted">Yönetim Güveni: %${STATE.manager.boardTrust}</span>`
             : lm.played
               ? `<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong>Performansın:</strong>
                   <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>
-                  <span>⚽ ${lm.pGoals} Gol · 🅰️ ${lm.pAssists} Asist</span>
+                  ${roleChip}
+                  <span>⚽ ${lm.pGoals} · 🅰️ ${lm.pAssists}</span>
                   ${lm.motm ? '<span class="badge badge-manager">⭐ MAÇIN ADAMI</span>' : ''}
+                  ${lm.red ? '<span class="badge badge-danger">🟥 Kırmızı</span>' : lm.yellow ? '<span class="badge badge-neutral">🟨</span>' : ''}
                   ${lm.injury ? `<span class="badge badge-danger">🏥 ${escapeHtml(lm.injury)}</span>` : ''}
                 </span>`
               : `<span class="tb-muted"><strong>${escapeHtml(lm.reason)}:</strong> ${escapeHtml(lm.note || '')}</span>`}
+          </div>
+          ${d ? `
+            <div class="sb-pb-actions">
+              <button type="button" class="btn-ghost btn-sm" id="btn-lm-replay" title="Maçı canlı tekrar izle">▶ İzle</button>
+              <button type="button" class="btn-secondary btn-sm" id="btn-lm-report">📋 Maç Raporu</button>
+            </div>` : ''}
         </div>
       </div>`;
+
+    box.querySelector('#btn-lm-report')?.addEventListener('click', () => openMatchReport(STATE.lastMatch, 'ozet'));
+    box.querySelector('#btn-lm-replay')?.addEventListener('click', () => openLiveMatch(STATE.lastMatch));
+  }
+
+  /* ==========================================================================
+     V5 LIVE MATCH SCREEN (minute-by-minute) & DETAILED MATCH REPORT
+     ========================================================================== */
+  let LIVE = null;
+  const LIVE_SPEEDS = { 1: 420, 2: 190, 4: 70 };
+
+  function stopLive() {
+    if (LIVE?.timer) clearInterval(LIVE.timer);
+    LIVE = null;
+  }
+
+  function evPlayerHtml(name, isUser) {
+    return isUser ? `<strong class="ev-me">${escapeHtml(name)} ★</strong>` : `<strong>${escapeHtml(name)}</strong>`;
+  }
+
+  function describeMatchEvent(e) {
+    const me = e.user === 'self';
+    switch (e.type) {
+      case 'goal': {
+        const scorer = evPlayerHtml(e.player, e.user === 'goal');
+        const ast = e.assist ? ` <span class="ev-sub">Asist: ${e.user === 'assist' ? `<strong class="ev-me">${escapeHtml(e.assist)} ★</strong>` : escapeHtml(e.assist)}</span>` : '';
+        const lead = e.user === 'goal' ? 'GOOOL! Ağları sen sarstın!' : e.user === 'assist' ? 'GOL! Senin asistinle!' : 'GOL!';
+        return `<span class="ev-goal-tag">${lead}</span> ${scorer}${e.pen ? ' (Penaltı)' : ''}${ast} <span class="ev-score">${e.score}</span>`;
+      }
+      case 'yellow': return me ? `<strong class="ev-me">Sarı kart gördün.</strong>` : `Sarı kart: ${evPlayerHtml(e.player)}`;
+      case 'red': return me ? `<strong class="ev-me">Kırmızı kart! Oyundan atıldın.</strong>` : `Kırmızı kart! ${evPlayerHtml(e.player)} oyundan atıldı.`;
+      case 'sub':
+        if (e.user === 'on') return `<strong class="ev-me">OYUNA GİRDİN!</strong> <span class="ev-sub">⬆ Sen · ⬇ ${escapeHtml(e.off)}</span>`;
+        if (e.user === 'off') return `<strong class="ev-me">Oyundan çıktın${e.reason === 'injury' ? ' (sakatlık)' : ''}.</strong> <span class="ev-sub">⬆ ${escapeHtml(e.on)} · ⬇ Sen</span>`;
+        return `Oyuncu değişikliği <span class="ev-sub"><span class="ev-in">⬆ ${escapeHtml(e.on)}</span> · <span class="ev-out">⬇ ${escapeHtml(e.off)}</span>${e.reason === 'injury' ? ' (sakatlık)' : ''}</span>`;
+      case 'injury': return me ? `<strong class="ev-me">Sakatlandın!</strong> <span class="ev-sub">${escapeHtml(e.note || '')}</span>` : `${evPlayerHtml(e.player)} sakatlandı, devam edemiyor.`;
+      case 'save': return me ? `<strong class="ev-me">Senin şutun</strong> — kaleci ${escapeHtml(e.keeper || '')} son anda kurtardı!` : `${evPlayerHtml(e.player)} vurdu, kaleci ${escapeHtml(e.keeper || '')} kurtarıyor!`;
+      case 'post': return me ? `<strong class="ev-me">DİREK!</strong> Senin vuruşun direkten döndü!` : `DİREK! ${evPlayerHtml(e.player)} vurdu, top direkten döndü.`;
+      case 'miss': return me ? `<strong class="ev-me">Net fırsat kaçtı!</strong> Vuruşun auta gitti.` : `${evPlayerHtml(e.player)} net pozisyonda topu dışarı gönderdi.`;
+      case 'block': return me ? `<strong class="ev-me">Şutun</strong> savunmadan döndü.` : `${evPlayerHtml(e.player)} şut çekti, savunma blok yaptı.`;
+      default: return escapeHtml(e.text || '');
+    }
+  }
+
+  const KEY_EVENT_TYPES = ['goal', 'yellow', 'red', 'sub', 'injury'];
+
+  function userPlayerOf(lm) {
+    const d = lm.detail;
+    if (!d || !d.userSide) return null;
+    return d.teams[d.userSide].find(x => x.isUser) || null;
+  }
+
+  function liveUserStatus(lm, t, finished) {
+    if (lm.isManager || STATE.mode === 'manager') {
+      return `📋 <strong>Teknik alandasın</strong> · Taktik: ${escapeHtml(E.getTactic(STATE.manager.tacticId).name)}`;
+    }
+    const d = lm.detail;
+    if (d.userRole === 'injured') return `🏥 <strong>Sakatsın</strong> — maçı tribünden izliyorsun.`;
+    const u = userPlayerOf(lm);
+    if (!u || u.on === null) {
+      return finished
+        ? `🪑 <strong>Oyuna giremedin.</strong> 90 dakikayı kulübede geçirdin.`
+        : t >= 60 ? `🪑 <strong>Kulübedesin</strong> — ısınıyorsun, hocanın işaretini bekliyorsun...` : `🪑 <strong>Yedek kulübesindesin.</strong>`;
+    }
+    if (t < u.on || (t === 0 && u.on === 0 && !finished)) {
+      if (u.on === 0) return `🟢 <strong>İlk 11'desin!</strong> Başlama vuruşu bekleniyor.`;
+      const left = u.on - t;
+      return left <= 10
+        ? `🔥 <strong>Isınma vakti!</strong> Hoca seni çağırdı, kenarda formanı giyiyorsun...`
+        : `🪑 <strong>Yedek kulübesindesin</strong> — ${t >= 46 ? 'ikinci yarıda şans bekliyorsun.' : 'ilk yarıyı kenardan izliyorsun.'}`;
+    }
+    const end = u.off ?? 90;
+    const curMin = Math.min(t, end) - u.on;
+    const gSoFar = d.events.filter(e => e.type === 'goal' && e.min <= t && e.user === 'goal').length;
+    const aSoFar = d.events.filter(e => e.type === 'goal' && e.min <= t && e.user === 'assist').length;
+    const contrib = `${gSoFar ? ` · ⚽ ${gSoFar}` : ''}${aSoFar ? ` · 🅰️ ${aSoFar}` : ''}`;
+    if (u.off !== null && t >= u.off) {
+      const why = u.offReason === 'red' ? 'kırmızı kartla oyundan atıldın' : u.offReason === 'injury' ? 'sakatlanıp oyundan çıktın' : 'oyundan alındın';
+      return `🔻 <strong>${u.off}' ${why}.</strong> ${end - u.on} dakika oynadın${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+    }
+    if (finished) return `🏁 <strong>Maçı tamamladın</strong> · ${u.starter ? 'İlk 11 · 90 dk' : `${u.on}' oyuna girdin · ${90 - u.on} dk`}${contrib}${lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+    return `🟢 <strong>Sahadasın</strong> · ${u.starter ? 'İlk 11' : `${u.on}' oyuna girdin`} · ${curMin} dk${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+  }
+
+  function renderStatCompareRows(d, frac = 1, isLive = false) {
+    const h = d.stats.home, a = d.stats.away;
+    const at = (v) => Math.round(v * frac);
+    const evCount = (type, side) => d.events.filter(e => e.type === type && e.side === side && (!isLive || e.min <= LIVE.t)).length;
+    const goalsH = isLive ? d.events.filter(e => e.type === 'goal' && e.side === 'home' && e.min <= LIVE.t).length : null;
+    const goalsA = isLive ? d.events.filter(e => e.type === 'goal' && e.side === 'away' && e.min <= LIVE.t).length : null;
+    const shotsH = isLive ? Math.max(goalsH, at(h.shots)) : h.shots;
+    const shotsA = isLive ? Math.max(goalsA, at(a.shots)) : a.shots;
+    const rows = [
+      ['Topla Oynama', h.poss, a.poss, '%'],
+      ['Gol Beklentisi (xG)', isLive ? Number((h.xg * frac).toFixed(2)) : h.xg, isLive ? Number((a.xg * frac).toFixed(2)) : a.xg, ''],
+      ['Toplam Şut', shotsH, shotsA, ''],
+      ['İsabetli Şut', isLive ? Math.max(goalsH, at(h.onTarget)) : h.onTarget, isLive ? Math.max(goalsA, at(a.onTarget)) : a.onTarget, ''],
+      ['Net Gol Fırsatı', isLive ? Math.max(goalsH, at(h.bigChances)) : h.bigChances, isLive ? Math.max(goalsA, at(a.bigChances)) : a.bigChances, ''],
+      ['Pas', at(h.passes), at(a.passes), ''],
+      ['Pas İsabeti', h.passAcc, a.passAcc, '%'],
+      ['Korner', at(h.corners), at(a.corners), ''],
+      ['Kaleci Kurtarışı', at(h.saves), at(a.saves), ''],
+      ['Top Kapma', at(h.tackles), at(a.tackles), ''],
+      ['Faul', at(h.fouls), at(a.fouls), ''],
+      ['Ofsayt', at(h.offsides), at(a.offsides), ''],
+      ['Sarı Kart', evCount('yellow', 'home'), evCount('yellow', 'away'), ''],
+      ['Kırmızı Kart', evCount('red', 'home'), evCount('red', 'away'), '']
+    ];
+    const userSide = d.userSide || (STATE.clubId === STATE.lastMatch?.homeId ? 'home' : 'away');
+    return rows.map(([label, hv, av, unit]) => {
+      const tot = (Number(hv) || 0) + (Number(av) || 0);
+      const hp = tot ? (hv / tot) * 100 : 50;
+      return `
+        <div class="ms-row">
+          <div class="ms-vals"><span class="${hv > av ? 'lead' : ''}">${hv}${unit}</span><span class="ms-label">${label}</span><span class="${av > hv ? 'lead' : ''}">${av}${unit}</span></div>
+          <div class="ms-bar"><div class="ms-h ${userSide === 'home' ? 'me' : ''}" style="width:${hp}%"></div><div class="ms-a ${userSide === 'away' ? 'me' : ''}" style="width:${100 - hp}%"></div></div>
+        </div>`;
+    }).join('');
+  }
+
+  function openLiveMatch(lm) {
+    if (!lm?.detail) return;
+    stopLive();
+    const d = lm.detail;
+    const home = E.getClubMeta(lm.homeId);
+    const away = E.getClubMeta(lm.awayId);
+    LIVE = { lm, t: 0, timer: null, phase: 'pre', speed: STATE.liveSpeed || 2, shown: 0 };
+
+    const body = `
+      <div class="lv">
+        <div class="lv-board">
+          <div class="lv-team">${renderCrestSVG(home, 40)}<span>${escapeHtml(home.name)}</span></div>
+          <div class="lv-center">
+            <div class="lv-score" id="lv-score">0 – 0</div>
+            <div class="lv-clock"><span class="lv-dot"></span><span id="lv-clock">0'</span> <span id="lv-phase" class="lv-phase">Başlama Vuruşu</span></div>
+          </div>
+          <div class="lv-team away"><span>${escapeHtml(away.name)}</span>${renderCrestSVG(away, 40)}</div>
+        </div>
+        <div class="lv-progress"><div class="lv-progress-fill" id="lv-bar"></div><span class="lv-ht-mark" title="Devre Arası"></span>${(() => {
+          const u = userPlayerOf(lm);
+          if (!u || u.on === null) return '';
+          const end = u.off ?? 90;
+          return `<span class="lv-user-span" style="left:${(u.on / 90) * 100}%;width:${((end - u.on) / 90) * 100}%" title="Sahada olduğun dakikalar"></span>`;
+        })()}</div>
+        <div class="lv-user" id="lv-user"></div>
+        <div class="lv-grid">
+          <div class="lv-feed" id="lv-feed">
+            <div class="lv-ev lv-ev-info"><span class="lv-ev-min">0'</span><span class="lv-ev-ic">🏟️</span><span class="lv-ev-tx">${escapeHtml(lm.compName)} — Hakem düdüğü çaldı, maç başlıyor!</span></div>
+          </div>
+          <div class="lv-stats">
+            <div class="lv-stats-head">Canlı İstatistik</div>
+            <div id="lv-stats"></div>
+          </div>
+        </div>
+      </div>`;
+    const footer = `
+      <div class="lv-footer">
+        <div class="lv-speed">
+          ${[1, 2, 4].map(sp => `<button type="button" class="approach-btn ${LIVE.speed === sp ? 'active' : ''}" data-lv-speed="${sp}">×${sp}</button>`).join('')}
+        </div>
+        <div class="lv-footer-actions">
+          <button type="button" class="btn-ghost btn-sm" id="lv-skip">⏭ Sonuca Atla</button>
+          <button type="button" class="btn-primary btn-sm" id="lv-main">▶ Başlat</button>
+        </div>
+      </div>`;
+    openModal(`Canlı Maç · ${lm.compName}`, body, footer, true);
+    document.getElementById('modal-box').classList.add('modal-live');
+
+    const updateFooter = () => {
+      const btn = document.getElementById('lv-main');
+      if (!btn) return;
+      if (LIVE.phase === 'pre') btn.textContent = '▶ Başlat';
+      else if (LIVE.phase === 'HT') btn.textContent = '▶ İkinci Yarıyı Başlat';
+      else if (LIVE.phase === 'FT') btn.textContent = '📋 Maç Raporu';
+      else btn.textContent = '⏸ Duraklat';
+      const skip = document.getElementById('lv-skip');
+      if (skip) skip.style.display = LIVE.phase === 'FT' ? 'none' : '';
+    };
+
+    const pushFeed = (html, cls = '') => {
+      const feed = document.getElementById('lv-feed');
+      if (!feed) return;
+      feed.insertAdjacentHTML('afterbegin', html.replace('class="lv-ev', `class="lv-ev ${cls}`));
+    };
+
+    const renderFrame = () => {
+      if (!LIVE) return;
+      const t = LIVE.t;
+      const fin = LIVE.phase === 'FT';
+      const gh = d.events.filter(e => e.type === 'goal' && e.side === 'home' && e.min <= t).length;
+      const ga = d.events.filter(e => e.type === 'goal' && e.side === 'away' && e.min <= t).length;
+      const sc = document.getElementById('lv-score');
+      if (!sc) { stopLive(); return; }
+      sc.textContent = `${gh} – ${ga}`;
+      document.getElementById('lv-clock').textContent = `${t}'`;
+      document.getElementById('lv-phase').textContent = LIVE.phase === 'pre' ? 'Başlama Vuruşu' : LIVE.phase === '1H' ? '1. Yarı' : LIVE.phase === 'HT' ? 'Devre Arası' : LIVE.phase === '2H' ? '2. Yarı' : 'Maç Sonu';
+      document.getElementById('lv-bar').style.width = `${(t / 90) * 100}%`;
+      document.getElementById('lv-user').innerHTML = liveUserStatus(lm, t, fin);
+      document.getElementById('lv-stats').innerHTML = renderStatCompareRows(d, Math.max(0.02, t / 90), true);
+
+      // Stream new events
+      const due = d.events.filter(e => e.min <= t);
+      while (LIVE.shown < due.length) {
+        const e = due[LIVE.shown++];
+        const isKey = KEY_EVENT_TYPES.includes(e.type);
+        const isMe = !!e.user;
+        pushFeed(`<div class="lv-ev side-${e.side} ${e.type === 'goal' ? 'is-goal' : ''} ${isMe ? 'is-me' : ''} ${isKey ? '' : 'is-minor'}"><span class="lv-ev-min">${e.min}'</span><span class="lv-ev-ic">${e.icon}</span><span class="lv-ev-tx"><span class="lv-ev-team">${escapeHtml(e.side === 'home' ? home.short || home.name : away.short || away.name)}</span> ${describeMatchEvent(e)}</span></div>`, 'lv-new');
+        if (e.type === 'goal') {
+          sc.classList.remove('flash'); void sc.offsetWidth; sc.classList.add('flash');
+        }
+      }
+    };
+
+    const tick = () => {
+      if (!LIVE) return;
+      LIVE.t++;
+      if (LIVE.t >= 45 && LIVE.phase === '1H') {
+        LIVE.t = 45;
+        LIVE.phase = 'HT';
+        clearInterval(LIVE.timer); LIVE.timer = null;
+        renderFrame();
+        const u = userPlayerOf(lm);
+        let note = '';
+        if (STATE.mode === 'player' && d.userRole !== 'injured') {
+          if (u && u.on !== null && u.on >= 46 && u.on <= 60) note = ' Hoca soyunma odasında sana döndü: “İkinci yarıya hazır ol!”';
+          else if (u && u.on === 0 && (u.off === null || u.off > 45)) note = ' Soyunma odasında taktik konuşması yapılıyor.';
+        }
+        pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">İY</span><span class="lv-ev-ic">⏸️</span><span class="lv-ev-tx"><strong>DEVRE ARASI: ${d.ht[0]} – ${d.ht[1]}</strong>${note}</span></div>`);
+        updateFooter();
+        return;
+      }
+      if (LIVE.t >= 90) {
+        LIVE.t = 90;
+        LIVE.phase = 'FT';
+        clearInterval(LIVE.timer); LIVE.timer = null;
+        renderFrame();
+        const motm = d.motm ? ` · ⭐ Maçın Adamı: ${d.motm.isUser ? `<strong class="ev-me">${escapeHtml(d.motm.name)} ★</strong>` : escapeHtml(d.motm.name)} (${d.motm.rating})` : '';
+        pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">MS</span><span class="lv-ev-ic">🏁</span><span class="lv-ev-tx"><strong>MAÇ SONU: ${lm.hg} – ${lm.ag}</strong>${motm}</span></div>`);
+        updateFooter();
+        return;
+      }
+      renderFrame();
+    };
+
+    const run = () => {
+      if (!LIVE) return;
+      if (LIVE.timer) clearInterval(LIVE.timer);
+      if (LIVE.phase === 'pre') LIVE.phase = '1H';
+      else if (LIVE.phase === 'HT') {
+        LIVE.phase = '2H';
+        pushFeed(`<div class="lv-ev lv-ev-info"><span class="lv-ev-min">46'</span><span class="lv-ev-ic">▶️</span><span class="lv-ev-tx">İkinci yarı başladı!</span></div>`);
+      }
+      LIVE.timer = setInterval(tick, LIVE_SPEEDS[LIVE.speed] || 190);
+      updateFooter();
+    };
+    const pause = () => {
+      if (LIVE?.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }
+      const btn = document.getElementById('lv-main');
+      if (btn) btn.textContent = '▶ Devam';
+    };
+
+    document.getElementById('lv-main').addEventListener('click', () => {
+      if (!LIVE) return;
+      if (LIVE.phase === 'FT') { const keep = LIVE.lm; stopLive(); openMatchReport(keep, STATE.mode === 'player' ? 'performans' : 'ozet'); return; }
+      if (LIVE.phase === '1H' || LIVE.phase === '2H') {
+        if (LIVE.timer) pause(); else run();
+        return;
+      }
+      run();
+    });
+    document.getElementById('lv-skip').addEventListener('click', () => {
+      if (!LIVE) return;
+      if (LIVE.timer) clearInterval(LIVE.timer);
+      LIVE.timer = null;
+      if (LIVE.phase === 'pre' || LIVE.phase === '1H') { LIVE.phase = '1H'; LIVE.t = 44; tick(); }
+      LIVE.phase = '2H'; LIVE.t = 89; tick();
+    });
+    document.querySelectorAll('[data-lv-speed]').forEach(b => b.addEventListener('click', () => {
+      if (!LIVE) return;
+      LIVE.speed = parseInt(b.dataset.lvSpeed, 10);
+      STATE.liveSpeed = LIVE.speed;
+      document.querySelectorAll('[data-lv-speed]').forEach(x => x.classList.toggle('active', x === b));
+      if (LIVE.timer) { clearInterval(LIVE.timer); LIVE.timer = setInterval(tick, LIVE_SPEEDS[LIVE.speed]); }
+    }));
+
+    renderFrame();
+    run(); // kick-off immediately
+  }
+
+  function renderTimelineReport(lm) {
+    const d = lm.detail;
+    const evs = d.events.filter(e => KEY_EVENT_TYPES.includes(e.type) || e.user);
+    const rows = [];
+    let htDone = false;
+    for (const e of evs) {
+      if (!htDone && e.min > 45) {
+        rows.push(`<div class="tl-divider"><span>DEVRE ARASI · ${d.ht[0]} – ${d.ht[1]}</span></div>`);
+        htDone = true;
+      }
+      const content = `<span class="tl-ic">${e.icon}</span><span class="tl-tx">${describeMatchEvent(e)}</span>`;
+      rows.push(`
+        <div class="tl-row ${e.type === 'goal' ? 'is-goal' : ''} ${e.user ? 'is-me' : ''}">
+          <div class="tl-side home">${e.side === 'home' ? content : ''}</div>
+          <div class="tl-min">${e.min}'</div>
+          <div class="tl-side away">${e.side === 'away' ? content : ''}</div>
+        </div>`);
+    }
+    if (!htDone) rows.push(`<div class="tl-divider"><span>DEVRE ARASI · ${d.ht[0]} – ${d.ht[1]}</span></div>`);
+    rows.push(`<div class="tl-divider end"><span>MAÇ SONU · ${lm.hg} – ${lm.ag}</span></div>`);
+    return `<div class="tl-wrap">${rows.join('')}</div>`;
+  }
+
+  function minuteStripHtml(on, off) {
+    const end = off ?? 90;
+    return `
+      <div class="min-strip">
+        <div class="min-strip-track">
+          <span class="min-strip-ht"></span>
+          <span class="min-strip-fill" style="left:${(on / 90) * 100}%;width:${((end - on) / 90) * 100}%"></span>
+        </div>
+        <div class="min-strip-labels"><span>0'</span><span>45'</span><span>90'</span></div>
+      </div>`;
+  }
+
+  function renderPerformanceReport(lm) {
+    const d = lm.detail;
+    if (lm.isManager || STATE.mode === 'manager') {
+      return `<div class="empty-state">Teknik direktör modunda bireysel performans yerine Kadrolar ve İstatistikler sekmelerini incele.</div>`;
+    }
+    if (!lm.played || !d.user) {
+      return `
+        <div class="perf-hero not-played">
+          <div class="perf-hero-ic">${d.userRole === 'injured' ? '🏥' : '🪑'}</div>
+          <div><strong>${escapeHtml(lm.reason || 'Oynamadın')}</strong><p class="tb-muted">${escapeHtml(lm.note || '')}</p></div>
+        </div>
+        ${renderSeasonAfterMatch()}`;
+    }
+    const u = d.user;
+    const isGK = STATE.player.pos === 'GK';
+    const tile = (label, val, sub = '') => `<div class="perf-tile"><span class="pt-v">${val}</span><span class="pt-k">${label}</span>${sub ? `<span class="pt-s">${sub}</span>` : ''}</div>`;
+    const offTxt = u.offMin !== null && u.offMin !== undefined
+      ? (u.offReason === 'red' ? `${u.offMin}' kırmızı kart` : u.offReason === 'injury' ? `${u.offMin}' sakatlık` : `${u.offMin}' oyundan alındı`)
+      : 'maçı sonuna kadar oynadın';
+    const tiles = [
+      tile('Dakika', `${u.minutes}'`, u.role === 'start' ? 'İlk 11' : `${u.onMin}' girdi`),
+      tile('Gol', u.goals, `xG ${u.xg}`),
+      tile('Asist', u.assists, `${u.keyPasses} kilit pas`),
+      ...(isGK
+        ? [tile('Kurtarış', u.saves), tile('Yenilen Gol', u.conceded), tile('Uzaklaştırma', u.clearances)]
+        : [tile('Şut', `${u.shots}`, `${u.onTarget} isabetli`), tile('Çalım', u.dribbles), tile('Top Kapma', u.tackles)]),
+      tile('Pas', `${u.passesCompleted}/${u.passes}`, `%${u.passAcc} isabet`),
+      tile('Topla Buluşma', u.touches),
+      tile('Araya Girme', u.interceptions),
+      tile('Hava Topu', u.aerials),
+      tile('Faul', u.fouls),
+      tile('Koşu Mesafesi', `${u.distance} km`)
+    ];
+    return `
+      <div class="perf-hero">
+        <div class="perf-rating ${ratingClass(u.rating)}">${u.rating}</div>
+        <div class="perf-hero-info">
+          <div class="perf-hero-title">${escapeHtml(STATE.name)} <span class="badge badge-role">${escapeHtml(STATE.player.pos)}</span>
+            ${lm.motm ? '<span class="badge badge-manager">⭐ MAÇIN ADAMI</span>' : ''}
+            ${u.yellow ? '<span class="badge badge-neutral">🟨 Sarı</span>' : ''}${u.red ? '<span class="badge badge-danger">🟥 Kırmızı</span>' : ''}
+            ${lm.injury ? `<span class="badge badge-danger">🏥 ${escapeHtml(lm.injury)}</span>` : ''}
+          </div>
+          <div class="tb-muted">${u.role === 'start' ? 'İlk 11 başladın' : `Yedek kulübesinden ${u.onMin}. dakikada ${u.onMin >= 46 ? 'ikinci yarıda ' : ''}oyuna girdin`} · ${offTxt}</div>
+          ${minuteStripHtml(u.onMin, u.offMin)}
+        </div>
+      </div>
+      <div class="perf-grid">${tiles.join('')}</div>
+      ${renderSeasonAfterMatch()}`;
+  }
+
+  function renderSeasonAfterMatch() {
+    if (STATE.mode !== 'player') return '';
+    const sm = E.getSeasonSummary(STATE);
+    return `
+      <div class="perf-season">
+        <div class="perf-season-head">📈 Bu Maçtan Sonra Sezon Toplamın · ${escapeHtml(E.getSeasonLabel(STATE))}</div>
+        <div class="perf-season-row">
+          <span><strong>${sm.apps}</strong> maç <em>(${sm.starts} ilk 11 · ${sm.subApps} yedek)</em></span>
+          <span><strong>${sm.minutes.toLocaleString('tr-TR')}</strong> dk</span>
+          <span><strong>${sm.goals}</strong> gol</span>
+          <span><strong>${sm.assists}</strong> asist</span>
+          <span>Ort. <strong>${sm.avgRating ?? '—'}</strong></span>
+        </div>
+      </div>`;
+  }
+
+  function renderLineupsReport(lm) {
+    const d = lm.detail;
+    const home = E.getClubMeta(lm.homeId);
+    const away = E.getClubMeta(lm.awayId);
+    const plRow = (pl) => {
+      const icons = [
+        pl.g ? `<span title="Gol">${'⚽'.repeat(Math.min(pl.g, 4))}</span>` : '',
+        pl.a ? `<span title="Asist">${'🅰️'.repeat(Math.min(pl.a, 3))}</span>` : '',
+        pl.y ? '<span>🟨</span>' : '',
+        pl.r ? '<span>🟥</span>' : '',
+        !pl.starter && pl.on !== null ? `<span class="lu-in">⬆${pl.on}'</span>` : '',
+        pl.off !== null && pl.offReason !== 'red' ? `<span class="lu-out">⬇${pl.off}'</span>` : ''
+      ].join('');
+      const isMotm = d.motm && d.motm.name === pl.name && pl.rating === d.motm.rating;
+      return `
+        <div class="lu-row ${pl.isUser ? 'is-me' : ''} ${pl.on === null ? 'unused' : ''}">
+          <span class="lu-pos">${escapeHtml(pl.pos)}</span>
+          <span class="lu-name">${escapeHtml(pl.name)}${pl.isUser ? ' ★' : ''}${isMotm ? ' ⭐' : ''}</span>
+          <span class="lu-icons">${icons}</span>
+          ${pl.rating !== null ? `<span class="rating-pill ${ratingClass(pl.rating)}">${pl.rating}</span>` : '<span class="lu-na">—</span>'}
+        </div>`;
+    };
+    const col = (side, club) => {
+      const T = d.teams[side];
+      const xi = T.filter(x => x.starter);
+      const used = T.filter(x => !x.starter && x.on !== null);
+      const unused = T.filter(x => !x.starter && x.on === null);
+      const avg = (() => { const r = T.filter(x => x.rating !== null); return r.length ? (r.reduce((s, x) => s + x.rating, 0) / r.length).toFixed(2) : '—'; })();
+      return `
+        <div class="lu-col">
+          <div class="lu-head">${renderCrestSVG(club, 22)}<strong>${escapeHtml(club.name)}</strong><span class="tb-muted">Ort. ${avg}</span></div>
+          <div class="lu-sec">İlk 11</div>
+          ${xi.map(plRow).join('')}
+          <div class="lu-sec">Oyuna Girenler</div>
+          ${used.length ? used.map(plRow).join('') : '<div class="lu-empty">Değişiklik yok</div>'}
+          <div class="lu-sec">Kullanılmayan Yedekler</div>
+          ${unused.length ? unused.map(plRow).join('') : '<div class="lu-empty">—</div>'}
+        </div>`;
+    };
+    return `<div class="lu-grid">${col('home', home)}${col('away', away)}</div>`;
+  }
+
+  function openMatchReport(lm, tab = 'ozet') {
+    if (!lm?.detail) return;
+    stopLive();
+    const d = lm.detail;
+    const home = E.getClubMeta(lm.homeId);
+    const away = E.getClubMeta(lm.awayId);
+    const tabs = [
+      ['ozet', '⏱ Maç Akışı'],
+      ['istatistik', '📊 İstatistikler'],
+      ...(STATE.mode === 'player' && !lm.isManager ? [['performans', '⭐ Performansım']] : []),
+      ['kadro', '👥 Kadrolar & Puanlar']
+    ];
+    const content = tab === 'istatistik' ? `<div class="ms-wrap">${renderStatCompareRows(d)}</div>`
+      : tab === 'performans' ? renderPerformanceReport(lm)
+      : tab === 'kadro' ? renderLineupsReport(lm)
+      : renderTimelineReport(lm);
+    const body = `
+      <div class="mr">
+        <div class="mr-board">
+          <div class="lv-team">${renderCrestSVG(home, 36)}<span>${escapeHtml(home.name)}</span></div>
+          <div class="lv-center">
+            <div class="lv-score">${lm.hg} – ${lm.ag}</div>
+            <div class="mr-sub">İlk Yarı ${d.ht[0]} – ${d.ht[1]}</div>
+          </div>
+          <div class="lv-team away"><span>${escapeHtml(away.name)}</span>${renderCrestSVG(away, 36)}</div>
+        </div>
+        ${d.motm ? `<div class="mr-motm">⭐ Maçın Adamı: <strong class="${d.motm.isUser ? 'ev-me' : ''}">${escapeHtml(d.motm.name)}${d.motm.isUser ? ' ★' : ''}</strong> <span class="rating-pill ${ratingClass(d.motm.rating)}">${d.motm.rating}</span></div>` : ''}
+        <div class="mr-tabs">${tabs.map(([id, lbl]) => `<button type="button" class="mr-tab ${tab === id ? 'active' : ''}" data-mr-tab="${id}">${lbl}</button>`).join('')}</div>
+        <div class="mr-content">${content}</div>
+      </div>`;
+    openModal(`Maç Raporu · ${lm.compName}`, body, `<button type="button" class="btn-ghost btn-sm" id="mr-replay">▶ Canlı Tekrar İzle</button><button type="button" class="btn-primary btn-sm" id="mr-close">Kapat</button>`, true);
+    document.getElementById('modal-box').classList.remove('modal-live');
+    document.querySelectorAll('[data-mr-tab]').forEach(b => b.addEventListener('click', () => openMatchReport(lm, b.dataset.mrTab)));
+    document.getElementById('mr-close')?.addEventListener('click', closeModal);
+    document.getElementById('mr-replay')?.addEventListener('click', () => openLiveMatch(lm));
   }
 
   function renderUpcomingFixturesStrip() {
@@ -828,6 +1327,25 @@
     });
   }
 
+  function renderSeasonMiniGrid(s) {
+    const sm = E.getSeasonSummary(s);
+    const avg = sm.avgRating !== null ? sm.avgRating.toFixed(2) : '—';
+    const last = sm.lastRatings.map(r => `<span class="sm-dot ${ratingClass(r)}" title="${r}">${r.toFixed(1)}</span>`).join('');
+    return `
+      <div class="season-mini" title="${sm.legacyEstimate ? 'Eski kayıttan aktarıldı: bu sezonun önceki dakikaları tahmini' : 'Bu sezonki lig istatistiklerin'}">
+        <div class="sm-head"><span>📊 Bu Sezon · ${escapeHtml(E.getSeasonLabel(s))}</span><button type="button" class="btn-link" data-jump-tab="profile">Detay</button></div>
+        <div class="sm-grid">
+          <div class="sm-tile"><span class="sm-v">${sm.apps}</span><span class="sm-k">Maç</span><span class="sm-s">${sm.starts} İ11 · ${sm.subApps} Yd</span></div>
+          <div class="sm-tile"><span class="sm-v">${sm.minutes.toLocaleString('tr-TR')}</span><span class="sm-k">Dakika</span><span class="sm-s">Ø ${sm.minsPerGame} dk/maç</span></div>
+          <div class="sm-tile"><span class="sm-v ${sm.avgRating !== null ? ratingClass(sm.avgRating) + '-txt' : ''}">${avg}</span><span class="sm-k">Ort. Puan</span><span class="sm-s">${sm.motm} MOTM</span></div>
+          <div class="sm-tile"><span class="sm-v">${sm.goals}</span><span class="sm-k">Gol</span><span class="sm-s">${sm.minsPerGoal ? `${sm.minsPerGoal} dk/gol` : '—'}</span></div>
+          <div class="sm-tile"><span class="sm-v">${sm.assists}</span><span class="sm-k">Asist</span><span class="sm-s">${sm.gaPer90} G+A/90</span></div>
+          <div class="sm-tile"><span class="sm-v">${sm.yellow}<small>🟨</small> ${sm.red}<small>🟥</small></span><span class="sm-k">Kart</span><span class="sm-s">${sm.benchApps} kez kulübe</span></div>
+        </div>
+        ${last ? `<div class="sm-last"><span>Son ${sm.lastRatings.length} maç:</span>${last}</div>` : ''}
+      </div>`;
+  }
+
   function renderSidebarSnapshot() {
     const s = STATE;
     const club = E.getCurrentClub(s);
@@ -845,6 +1363,7 @@
       const st = p.seasonStats;
       const avgR = st.ratingCount ? (st.ratingSum / st.ratingCount).toFixed(2) : '—';
       document.getElementById('side-status-body').innerHTML = `
+        ${renderSeasonMiniGrid(s)}
         <div class="bar-grid-2">
           ${makeBar('Form', p.form)}
           ${makeBar('Maç Ritmi', p.sharpness ?? 70)}
@@ -854,7 +1373,6 @@
           ${makeBar('Yorgunluk', p.fatigue, true)}
         </div>
         <div class="side-kv-list">
-          <div class="side-kv"><span>Sezon</span><span>${st.apps}M · ${st.goals}G · ${st.assists}A (Ort ${avgR})</span></div>
           <div class="side-kv"><span>Disiplin / Medya</span><span>%${p.discipline ?? 74} · %${p.mediaRep ?? 52}</span></div>
           <div class="side-kv"><span>Değer / Sözleşme</span><span>${E.formatEuro(p.value)} · ${p.contractYears} yıl</span></div>
           <div class="side-kv"><span>TD / Son 5</span><span style="display:inline-flex;align-items:center;gap:6px;">${escapeHtml(club.manager.name.split(' ').slice(-1)[0])} ${renderFormDots(club.form5)}</span></div>
@@ -912,6 +1430,9 @@
 
     document.querySelectorAll('[data-quick-neg]').forEach(btn => {
       btn.addEventListener('click', () => openNegotiationModal(btn.dataset.quickNeg));
+    });
+    document.querySelectorAll('#side-status-body [data-jump-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab));
     });
   }
 
@@ -1307,12 +1828,12 @@
           <div class="kpi-box">
             <span class="k">${isMgr ? 'Teknik Direktör Puanı' : 'Sezon Performansı'}</span>
             <span class="v" style="color:var(--accent)">${isMgr ? m.rating : `${p.seasonStats.apps} Maç`}</span>
-            <span class="sub">${isMgr ? `${D.LICENSES[s.licenseLevel].name} Lisansı` : `${p.seasonStats.goals} Gol · ${p.seasonStats.assists} Asist · ${p.seasonStats.motm || 0} MOTM`}</span>
+            <span class="sub">${isMgr ? `${D.LICENSES[s.licenseLevel].name} Lisansı` : `${(p.seasonStats.minutes || 0).toLocaleString('tr-TR')} dk · ${p.seasonStats.goals} Gol · ${p.seasonStats.assists} Asist · Ort ${p.seasonStats.ratingCount ? (p.seasonStats.ratingSum / p.seasonStats.ratingCount).toFixed(2) : '—'}`}</span>
           </div>
           <div class="kpi-box">
             <span class="k">${isMgr ? 'Kariyer Galibiyeti' : 'Kariyer Toplamı'}</span>
             <span class="v">${isMgr ? `${m.careerRecord.w} / ${m.careerRecord.p}` : `${p.careerTotals.apps} Maç`}</span>
-            <span class="sub">${isMgr ? `${m.careerRecord.d}B · ${m.careerRecord.l}M` : `${p.careerTotals.goals} Gol · ${p.careerTotals.assists} Asist`}</span>
+            <span class="sub">${isMgr ? `${m.careerRecord.d}B · ${m.careerRecord.l}M` : `${(p.careerTotals.minutes || 0).toLocaleString('tr-TR')} dk · ${p.careerTotals.goals} Gol · ${p.careerTotals.assists} Asist`}</span>
           </div>
           <div class="kpi-box">
             <span class="k">Milli Takım (${nat.flag} ${nat.name})</span>
@@ -1326,6 +1847,8 @@
           </div>
         </div>
 
+        ${!isMgr ? renderSeasonDetailPanel(s) : ''}
+
         <div class="panel">
           <div class="panel-header">
             <h2>Sezon Sezon Kariyer Kütüğü</h2>
@@ -1335,7 +1858,7 @@
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
-                  <tr><th>Sezon</th><th>Rol</th><th>Kulüp</th><th>Lig</th><th class="num-col">OVR</th><th class="num-col">Maç</th><th class="num-col">Gol / G-B-M</th><th class="num-col">Asist / P</th><th class="num-col">Ort / Sıra</th><th>Notlar</th></tr>
+                  <tr><th>Sezon</th><th>Rol</th><th>Kulüp</th><th>Lig</th><th class="num-col">OVR</th><th class="num-col">Maç</th><th class="num-col">Dk</th><th class="num-col">Gol / G-B-M</th><th class="num-col">Asist / P</th><th class="num-col">Ort / Sıra</th><th>Notlar</th></tr>
                 </thead>
                 <tbody>
                   ${s.careerLog.slice().reverse().map(row => `
@@ -1345,7 +1868,8 @@
                       <td>${escapeHtml(row.club)}</td>
                       <td class="tb-muted">${escapeHtml(row.league)}</td>
                       <td class="num-col">${row.ovr}</td>
-                      <td class="num-col">${row.apps}</td>
+                      <td class="num-col">${row.apps}${row.starts !== undefined && row.mode !== 'manager' ? `<small class="tb-muted"> (${row.starts})</small>` : ''}</td>
+                      <td class="num-col">${row.minutes !== undefined && row.mode !== 'manager' ? row.minutes.toLocaleString('tr-TR') : '—'}</td>
                       <td class="num-col">${row.goals}</td>
                       <td class="num-col">${row.assists}</td>
                       <td class="num-col">${row.avgRating}</td>
@@ -1383,6 +1907,63 @@
         renderProfileTab();
       });
     });
+  }
+
+  function renderSeasonDetailPanel(s) {
+    const sm = E.getSeasonSummary(s);
+    const p = s.player;
+    const isGK = p.pos === 'GK';
+    const tile = (k, v, sub = '') => `<div class="perf-tile"><span class="pt-v">${v}</span><span class="pt-k">${k}</span>${sub ? `<span class="pt-s">${sub}</span>` : ''}</div>`;
+    const avail = sm.availableMinutes;
+    const minShare = avail ? Math.round(sm.minutes * 100 / avail) : 0;
+    const tiles = [
+      tile('Maç', sm.apps, `${sm.starts} ilk 11 · ${sm.subApps} yedekten`),
+      tile('Dakika', sm.minutes.toLocaleString('tr-TR'), `Ø ${sm.minsPerGame} dk · %${minShare} süre`),
+      tile('Gol', sm.goals, sm.minsPerGoal ? `${sm.minsPerGoal} dk'da bir` : '—'),
+      tile('Asist', sm.assists, `${sm.keyPasses} kilit pas`),
+      tile('Ort. Puan', sm.avgRating !== null ? sm.avgRating.toFixed(2) : '—', `${sm.motm} kez maçın adamı`),
+      tile('G+A / 90', sm.gaPer90, sm.minsPerGA ? `${sm.minsPerGA} dk'da bir skor katkısı` : '—'),
+      ...(isGK
+        ? [tile('Kurtarış', sm.saves), tile('Gol Yemeden', sm.cleanSheets, 'maç')]
+        : [tile('Şut', sm.shots, `${sm.shotsOnTarget} isabetli${sm.shotAcc !== null ? ` · %${sm.shotAcc}` : ''}`), tile('xG', sm.xg.toFixed(2), `${(sm.goals - sm.xg) >= 0 ? '+' : ''}${(sm.goals - sm.xg).toFixed(2)} fark`)]),
+      tile('Pas İsabeti', sm.passAcc !== null ? `%${sm.passAcc}` : '—', `${sm.passesCompleted}/${sm.passes}`),
+      tile('Çalım', sm.dribbles),
+      tile('Top Kapma', sm.tackles, `${sm.interceptions} araya girme`),
+      tile('Koşu', `${sm.distance.toFixed(0)} km`),
+      tile('Kart', `${sm.yellow}🟨 ${sm.red}🟥`),
+      tile('Kulübede Kaldı', sm.benchApps, 'maç'),
+      tile('Sakatlık', sm.injuryWeeks, 'hafta')
+    ];
+    const log = sm.log.slice().reverse();
+    const roleLbl = (x) => x.role === 'start' ? (x.off !== null && x.off !== undefined ? `İlk 11 → ${x.off}'` : 'İlk 11')
+      : x.role === 'sub' ? `⬆ ${x.on}'` : x.role === 'bench' ? 'Kulübe' : x.role === 'injured' ? 'Sakat' : '—';
+    return `
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Bu Sezon — Detaylı İstatistikler</h2>
+          <span class="panel-meta">${escapeHtml(E.getSeasonLabel(s))}${sm.legacyEstimate ? ' · eski kayıt: önceki dakikalar tahmini' : ''}</span>
+        </div>
+        <div class="perf-grid season">${tiles.join('')}</div>
+        ${log.length ? `
+          <div class="table-wrap match-log-wrap">
+            <table class="data-table match-log">
+              <thead><tr><th>Hf</th><th>Rakip</th><th class="num-col">Skor</th><th>Rol</th><th class="num-col">Dk</th><th class="num-col">G</th><th class="num-col">A</th><th class="num-col">Puan</th></tr></thead>
+              <tbody>
+                ${log.map(x => `
+                  <tr class="${x.role === 'bench' || x.role === 'injured' ? 'row-dim' : ''}">
+                    <td>${x.w}</td>
+                    <td>${x.home ? '' : '@ '}${escapeHtml(x.opp)}</td>
+                    <td class="num-col"><span class="res-chip res-${x.res}">${x.res}</span> ${x.sc}</td>
+                    <td>${roleLbl(x)}${x.motm ? ' ⭐' : ''}${x.rc ? ' 🟥' : x.y ? ' 🟨' : ''}</td>
+                    <td class="num-col">${x.min || '—'}</td>
+                    <td class="num-col">${x.g || ''}</td>
+                    <td class="num-col">${x.a || ''}</td>
+                    <td class="num-col">${x.r ? `<span class="rating-pill ${ratingClass(x.r)}">${x.r}</span>` : '—'}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : '<div class="empty-state">Bu sezon henüz lig maçı oynanmadı.</div>'}
+      </div>`;
   }
 
   function renderAttrCard(name, val) {

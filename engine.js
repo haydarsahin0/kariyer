@@ -218,6 +218,35 @@
     if (p.mediaRep === undefined) p.mediaRep = 52;
     if (!p.trainingIntensity) p.trainingIntensity = 'normal';
     if (p.careerTotals.u21Caps === undefined) { p.careerTotals.u21Caps = 0; p.careerTotals.u21Goals = 0; }
+    ensureSeasonStats(p);
+  }
+
+  /* Season stat sheet (V5: minutes, starts, sub appearances, detailed per-match numbers & match log) */
+  function newSeasonStats() {
+    return {
+      apps: 0, starts: 0, subApps: 0, benchApps: 0, minutes: 0,
+      goals: 0, assists: 0, ratingSum: 0, ratingCount: 0,
+      yellow: 0, red: 0, injuryWeeks: 0, motm: 0,
+      shots: 0, shotsOnTarget: 0, xg: 0, keyPasses: 0, passes: 0, passesCompleted: 0,
+      dribbles: 0, tackles: 0, interceptions: 0, saves: 0, cleanSheets: 0, distance: 0,
+      log: []
+    };
+  }
+
+  function ensureSeasonStats(p) {
+    if (!p) return;
+    const st = p.seasonStats || {};
+    if (st.minutes === undefined && (st.apps || 0) > 0) {
+      // Legacy save (pre-V5): approximate minutes & starts once so the sheet doesn't read 0
+      st.minutes = st.apps * 82;
+      st.starts = st.apps;
+      st.legacyEstimate = true;
+    }
+    p.seasonStats = Object.assign(newSeasonStats(), st);
+    if (!Array.isArray(p.seasonStats.log)) p.seasonStats.log = [];
+    if (p.careerTotals && p.careerTotals.minutes === undefined) {
+      p.careerTotals.minutes = Math.round((p.careerTotals.apps || 0) * 82);
+    }
   }
 
   function syncFMAttrsOnGrowth(p, summaryKey, delta) {
@@ -643,8 +672,8 @@
         injuryWeeksLeft: 0, injuryName: '',
         trainingFocus: 'balanced',
         trainingIntensity: 'normal',
-        seasonStats: { apps: 0, goals: 0, assists: 0, ratingSum: 0, ratingCount: 0, yellow: 0, red: 0, injuryWeeks: 0, motm: 0 },
-        careerTotals: { apps: 0, goals: 0, assists: 0, intlCaps: 0, intlGoals: 0, u21Caps: 0, u21Goals: 0 },
+        seasonStats: newSeasonStats(),
+        careerTotals: { apps: 0, minutes: 0, goals: 0, assists: 0, intlCaps: 0, intlGoals: 0, u21Caps: 0, u21Goals: 0 },
         injuryHistory: []
       },
 
@@ -1126,8 +1155,471 @@
     if (clubDyn.f5.length > 5) clubDyn.f5.shift();
   }
 
+  /* ==========================================================================
+     V5 DETAILED MATCH ENGINE — lineups, substitutions (2nd-half entries!),
+     cards, chances, team stats, per-player ratings & personal match sheet
+     ========================================================================== */
+  const LINEUP_SHAPE = ['GK', 'FB', 'CB', 'CB', 'FB', 'CDM', 'CM', 'CAM', 'W', 'W', 'ST'];
+  const POS_NEIGHBORS = {
+    GK: ['GK'], CB: ['CB', 'CDM', 'FB'], FB: ['FB', 'CB', 'W', 'CDM'], CDM: ['CDM', 'CM', 'CB'],
+    CM: ['CM', 'CDM', 'CAM'], CAM: ['CAM', 'CM', 'W'], W: ['W', 'CAM', 'ST', 'FB'], ST: ['ST', 'W', 'CAM']
+  };
+  const GOAL_W = { ST: 5, W: 3.3, CAM: 2.8, CM: 1.3, CDM: 0.6, FB: 0.5, CB: 0.7, GK: 0 };
+  const AST_W = { CAM: 4, W: 3.5, CM: 2.4, FB: 1.9, ST: 1.6, CDM: 1, CB: 0.4, GK: 0.05 };
+  const CARD_W = { CB: 2.2, CDM: 2.4, FB: 1.8, CM: 1.5, W: 0.9, CAM: 0.9, ST: 1.0, GK: 0.25 };
+  const ATTACKING_POS = ['ST', 'W', 'CAM'];
+
+  // Per-90 baselines for the personal match sheet
+  const POS_PROFILE = {
+    ST:  { touches: 38, passes: 22, acc: 72, keyP: 1.2, shots: 3.0, drib: 1.4, tack: 0.6, int: 0.3, clr: 0.5, aer: 3.2, km: 10.1 },
+    W:   { touches: 50, passes: 30, acc: 78, keyP: 1.8, shots: 2.2, drib: 2.8, tack: 1.2, int: 0.6, clr: 0.4, aer: 1.0, km: 10.9 },
+    CAM: { touches: 62, passes: 42, acc: 82, keyP: 2.4, shots: 1.8, drib: 2.0, tack: 1.0, int: 0.7, clr: 0.3, aer: 0.8, km: 11.2 },
+    CM:  { touches: 72, passes: 56, acc: 86, keyP: 1.3, shots: 1.0, drib: 1.1, tack: 2.0, int: 1.3, clr: 0.8, aer: 1.5, km: 11.6 },
+    CDM: { touches: 72, passes: 58, acc: 88, keyP: 0.7, shots: 0.6, drib: 0.6, tack: 2.8, int: 2.0, clr: 1.8, aer: 2.2, km: 11.3 },
+    FB:  { touches: 62, passes: 44, acc: 81, keyP: 1.0, shots: 0.5, drib: 1.2, tack: 2.2, int: 1.4, clr: 2.0, aer: 1.5, km: 10.8 },
+    CB:  { touches: 58, passes: 50, acc: 88, keyP: 0.3, shots: 0.4, drib: 0.2, tack: 1.8, int: 1.6, clr: 5.0, aer: 4.0, km: 9.9 },
+    GK:  { touches: 34, passes: 28, acc: 70, keyP: 0, shots: 0, drib: 0, tack: 0, int: 0, clr: 1.0, aer: 0.5, km: 5.3 }
+  };
+
+  function weightedPick(list, wFn) {
+    if (!list.length) return null;
+    const tot = list.reduce((s, x) => s + Math.max(0, wFn(x)), 0);
+    if (tot <= 0) return pick(list);
+    let r = Math.random() * tot;
+    for (const x of list) { r -= Math.max(0, wFn(x)); if (r <= 0) return x; }
+    return list[list.length - 1];
+  }
+  function randBetween(a, b) { return randInt(Math.min(a, b), Math.max(a, b)); }
+
+  function getMatchPool(state, clubId) {
+    const club = getClub(state, clubId) || getClubMeta(clubId);
+    const strength = club.strength || club.baseStrength || 65;
+    let pool;
+    if (clubId === state.clubId && state.squad && state.squad.length) {
+      pool = state.squad.map(pl => ({ name: pl.name, pos: pl.pos, ovr: pl.ovr }));
+    } else {
+      pool = (club.realPlayers || []).map(rp => ({ name: rp[0], pos: rp[1], ovr: rp[3] || strength }));
+    }
+    const need = { GK: 2, CB: 3, FB: 2, CDM: 1, CM: 3, CAM: 1, W: 3, ST: 3 };
+    const counts = {};
+    pool.forEach(x => { counts[x.pos] = (counts[x.pos] || 0) + 1; });
+    // Stable filler names per club so the same faces show up every week
+    const rng = seededRng(hashSeed(`${clubId}_filler`));
+    let fillIdx = 0;
+    for (const pos of Object.keys(need)) {
+      while ((counts[pos] || 0) < need[pos]) {
+        const nameRng = seededRng(hashSeed(`${clubId}_${pos}_${fillIdx++}`));
+        const nat = D.BIRTH_NATIONS[club.country];
+        const poolKey = nat?.namePool || (D.NAMES[club.country] ? club.country : 'EN');
+        const np = D.NAMES[poolKey] || D.NAMES.TR;
+        const name = `${np.first[Math.floor(nameRng() * np.first.length)]} ${np.last[Math.floor(nameRng() * np.last.length)]}`;
+        pool.push({ name, pos, ovr: clamp(Math.round(strength - 4 + rng() * 6), 40, 92) });
+        counts[pos] = (counts[pos] || 0) + 1;
+      }
+    }
+    return pool;
+  }
+
+  function buildLineup(pool, userEntry, userStarts) {
+    const avail = pool.slice().sort((a, b) => b.ovr - a.ovr);
+    const xi = [];
+    let userPlaced = false;
+    for (const slot of LINEUP_SHAPE) {
+      if (userEntry && userStarts && !userPlaced && (userEntry.pos === slot)) {
+        xi.push({ ...userEntry, slot });
+        userPlaced = true;
+        continue;
+      }
+      let idx = avail.findIndex(x => x.pos === slot);
+      if (idx < 0) idx = avail.findIndex(x => (POS_NEIGHBORS[slot] || []).includes(x.pos));
+      if (idx < 0) idx = avail.findIndex(x => slot === 'GK' || x.pos !== 'GK');
+      if (idx < 0) idx = 0;
+      const pl = avail.splice(idx, 1)[0];
+      if (pl) xi.push({ ...pl, slot });
+    }
+    const bench = [];
+    const gkIdx = avail.findIndex(x => x.pos === 'GK');
+    if (gkIdx >= 0) bench.push(avail.splice(gkIdx, 1)[0]);
+    const benchSize = userEntry && !userStarts ? 6 : 7;
+    while (bench.length < benchSize && avail.length) bench.push(avail.shift());
+    if (userEntry && !userStarts) bench.splice(1, 0, { ...userEntry });
+    return { xi, bench };
+  }
+
+  function mkMatchPlayer(pl, starter) {
+    return {
+      name: pl.name, pos: pl.slot || pl.pos, ovr: pl.ovr, isUser: !!pl.isUser,
+      starter, on: starter ? 0 : null, off: null, offReason: null,
+      g: 0, a: 0, y: 0, r: 0, rating: null
+    };
+  }
+  const onPitchAt = (pl, min) => pl.on !== null && pl.on < min && (pl.off === null || pl.off >= min);
+
+  /**
+   * uctx (player mode, user's club only):
+   *  { role: 'start'|'sub'|'bench'|'injured', onMin, offMin, offReason, yellowMin, redMin,
+   *    injuryMin, injuryName, goalShare, astShare, mult }
+   */
+  function buildMatchDetail(state, res, uctx) {
+    const isHome = res.homeId === state.clubId;
+    const userSide = isHome ? 'home' : 'away';
+    const hClub = getClub(state, res.homeId) || getClubMeta(res.homeId);
+    const aClub = getClub(state, res.awayId) || getClubMeta(res.awayId);
+    const p = state.player;
+    const role = uctx?.role || null;
+    const userEntry = (state.mode === 'player' && uctx && role !== 'injured')
+      ? { name: state.name, pos: p.pos, ovr: p.ovr, isUser: true } : null;
+
+    const teams = {};
+    for (const side of ['home', 'away']) {
+      const lu = buildLineup(
+        getMatchPool(state, side === 'home' ? res.homeId : res.awayId),
+        side === userSide ? userEntry : null,
+        side === userSide && role === 'start'
+      );
+      teams[side] = [
+        ...lu.xi.map(pl => mkMatchPlayer(pl, true)),
+        ...lu.bench.map(pl => mkMatchPlayer(pl, false))
+      ];
+    }
+    const userPl = userEntry ? teams[userSide].find(x => x.isUser) : null;
+    const events = [];
+
+    /* ---- 1. Substitutions (incl. the user's own entry / exit) ---- */
+    for (const side of ['home', 'away']) {
+      const T = teams[side];
+      const plans = [];
+      if (userPl && side === userSide) {
+        if (role === 'sub') plans.push({ min: uctx.onMin, kind: 'userOn' });
+        if (uctx.offMin !== null && uctx.offMin !== undefined && uctx.offReason !== 'red') {
+          plans.push({ min: uctx.offMin, kind: 'userOff', reason: uctx.offReason });
+        }
+      }
+      const total = randInt(3, 5);
+      while (plans.length < total) {
+        const r = Math.random();
+        const min = r < 0.07 ? randInt(22, 44) : r < 0.30 ? 46 : r < 0.80 ? randInt(56, 78) : randInt(79, 89);
+        plans.push({ min, kind: 'generic', reason: min < 46 ? 'injury' : 'tactical' });
+      }
+      plans.sort((a, b) => a.min - b.min || (a.kind === 'userOn' ? -1 : 1));
+
+      for (const plan of plans) {
+        const min = plan.min;
+        const onField = T.filter(x => onPitchAt(x, min) && !(x.off !== null && x.off <= min));
+        const benchLeft = T.filter(x => x.on === null && !x.isUser);
+        let offP = null, onP = null;
+        if (plan.kind === 'userOn') {
+          onP = userPl;
+          const cands = onField.filter(x => !x.isUser && x.pos !== 'GK');
+          offP = cands.find(x => x.pos === userPl.pos)
+            || cands.find(x => (POS_NEIGHBORS[userPl.pos] || []).includes(x.pos))
+            || pick(cands);
+        } else if (plan.kind === 'userOff') {
+          if (!onPitchAt(userPl, min)) continue;
+          offP = userPl;
+          onP = benchLeft.find(x => x.pos === userPl.pos)
+            || benchLeft.find(x => (POS_NEIGHBORS[userPl.pos] || []).includes(x.pos) && x.pos !== 'GK')
+            || benchLeft.find(x => x.pos !== 'GK');
+        } else {
+          const cands = onField.filter(x => !x.isUser && x.pos !== 'GK' && x.off === null && x.on === 0);
+          offP = weightedPick(cands, x => (ATTACKING_POS.includes(x.pos) ? 1.6 : 1) * (x.y ? 1.5 : 1));
+          if (offP) {
+            onP = benchLeft.find(x => x.pos === offP.pos)
+              || benchLeft.find(x => (POS_NEIGHBORS[offP.pos] || []).includes(x.pos) && x.pos !== 'GK')
+              || benchLeft.find(x => x.pos !== 'GK');
+          }
+        }
+        if (!offP || !onP) continue;
+        offP.off = min; offP.offReason = plan.reason || 'tactical';
+        onP.on = min;
+        const userTag = onP.isUser ? 'on' : offP.isUser ? 'off' : null;
+        events.push({
+          min, side, type: 'sub', icon: '🔁',
+          on: onP.name, off: offP.name, user: userTag,
+          reason: offP.offReason
+        });
+        if (plan.kind === 'userOff' && plan.reason === 'injury') {
+          events.push({ min, side, type: 'injury', icon: '🚑', player: userPl.name, user: 'self', note: uctx.injuryName || 'Sakatlık' });
+        } else if (plan.kind === 'generic' && plan.reason === 'injury') {
+          events.push({ min, side, type: 'injury', icon: '🚑', player: offP.name, note: 'Sakatlık' });
+        }
+      }
+    }
+
+    /* ---- 2. Cards ---- */
+    if (userPl && uctx.yellowMin) {
+      userPl.y = 1;
+      events.push({ min: uctx.yellowMin, side: userSide, type: 'yellow', icon: '🟨', player: userPl.name, user: 'self' });
+    }
+    if (userPl && uctx.redMin) {
+      userPl.r = 1;
+      userPl.off = uctx.redMin; userPl.offReason = 'red';
+      events.push({ min: uctx.redMin, side: userSide, type: 'red', icon: '🟥', player: userPl.name, user: 'self' });
+    }
+    for (const side of ['home', 'away']) {
+      const T = teams[side];
+      const yc = Math.min(5, poissonSample(1.7));
+      for (let i = 0; i < yc; i++) {
+        const min = randInt(6, 90);
+        const pl = weightedPick(T.filter(x => !x.isUser && onPitchAt(x, min) && !x.y && !x.r), x => CARD_W[x.pos] || 1);
+        if (!pl) continue;
+        pl.y = 1;
+        events.push({ min, side, type: 'yellow', icon: '🟨', player: pl.name });
+      }
+      if (Math.random() < 0.035) {
+        const min = randInt(28, 88);
+        const pl = weightedPick(T.filter(x => !x.isUser && onPitchAt(x, min) && x.off === null && x.pos !== 'GK'), x => CARD_W[x.pos] || 1);
+        if (pl) {
+          pl.r = 1; pl.off = min; pl.offReason = 'red';
+          events.push({ min, side, type: 'red', icon: '🟥', player: pl.name });
+        }
+      }
+    }
+
+    /* ---- 3. Goals (scorer must be on the pitch at that minute!) ---- */
+    const goalMins = [];
+    for (let i = 0; i < res.hg; i++) goalMins.push({ side: 'home', min: randInt(2, 90) });
+    for (let i = 0; i < res.ag; i++) goalMins.push({ side: 'away', min: randInt(2, 90) });
+    goalMins.sort((a, b) => a.min - b.min);
+    let sh = 0, sa = 0;
+    let userGoals = 0, userAssists = 0;
+    for (const gm of goalMins) {
+      const T = teams[gm.side];
+      const live = T.filter(x => onPitchAt(x, gm.min));
+      let scorer = null, assister = null;
+      const isPen = Math.random() < 0.09;
+      const userLive = userPl && gm.side === userSide && onPitchAt(userPl, gm.min);
+      if (userLive && userPl.pos !== 'GK') {
+        if (Math.random() < uctx.goalShare * uctx.mult) scorer = userPl;
+        else if (Math.random() < uctx.astShare * uctx.mult) assister = userPl;
+      }
+      if (!scorer) {
+        scorer = weightedPick(live.filter(x => !x.isUser && x !== assister && x.pos !== 'GK'), x => (GOAL_W[x.pos] || 0.5) * (0.6 + x.ovr / 100))
+          || pick(live.filter(x => !x.isUser)) || live[0];
+      }
+      if (!assister && !isPen && Math.random() < 0.86) {
+        assister = weightedPick(live.filter(x => !x.isUser && x !== scorer), x => AST_W[x.pos] || 0.5);
+      }
+      if (!scorer) continue;
+      scorer.g++;
+      if (assister) assister.a++;
+      if (scorer.isUser) userGoals++;
+      if (assister?.isUser) userAssists++;
+      if (gm.side === 'home') sh++; else sa++;
+      events.push({
+        min: gm.min, side: gm.side, type: 'goal', icon: '⚽',
+        player: scorer.name, assist: assister ? assister.name : null, pen: isPen,
+        user: scorer.isUser ? 'goal' : assister?.isUser ? 'assist' : null,
+        score: `${sh}-${sa}`
+      });
+    }
+
+    /* ---- 4. Big chances, woodwork & saves (flavour + user's shots) ---- */
+    let userChances = 0;
+    const chanceCount = { home: 0, away: 0 };
+    for (const side of ['home', 'away']) {
+      const oppSide = side === 'home' ? 'away' : 'home';
+      const n = randInt(2, 4);
+      for (let i = 0; i < n; i++) {
+        const min = randInt(3, 90);
+        const live = teams[side].filter(x => onPitchAt(x, min) && x.pos !== 'GK');
+        const userLive = userPl && side === userSide && onPitchAt(userPl, min) && userPl.pos !== 'GK';
+        let shooter = userLive && Math.random() < (ATTACKING_POS.includes(userPl.pos) ? 0.38 : 0.14) ? userPl : null;
+        if (!shooter) shooter = weightedPick(live.filter(x => !x.isUser), x => GOAL_W[x.pos] || 0.5);
+        if (!shooter) continue;
+        const keeper = teams[oppSide].find(x => x.pos === 'GK' && onPitchAt(x, min));
+        const kind = pick(['save', 'save', 'post', 'miss', 'block']);
+        if (shooter.isUser) userChances++;
+        chanceCount[side]++;
+        events.push({ min, side, type: kind, icon: kind === 'save' ? '🧤' : kind === 'post' ? '🥅' : kind === 'block' ? '🛡️' : '💨', player: shooter.name, keeper: keeper?.name || null, user: shooter.isUser ? 'self' : null });
+      }
+    }
+
+    events.sort((a, b) => a.min - b.min || (a.type === 'sub' ? 1 : -1));
+    const ht = [
+      events.filter(e => e.type === 'goal' && e.side === 'home' && e.min <= 45).length,
+      events.filter(e => e.type === 'goal' && e.side === 'away' && e.min <= 45).length
+    ];
+
+    /* ---- 5. Team statistics ---- */
+    const hS = hClub.strength || hClub.baseStrength || 65;
+    const aS = aClub.strength || aClub.baseStrength || 65;
+    let poss = 50 + (hS - aS) * 0.9 + 2 + rand(-5, 5);
+    const appr = state.matchApproach === 'attack' ? 3 : state.matchApproach === 'control' ? 2 : 0;
+    poss += isHome ? appr : -appr;
+    poss = Math.round(clamp(poss, 28, 72));
+    const mkStats = (side, possPct, goals, strength, oppGoals) => {
+      const T = teams[side];
+      const shots = Math.max(goals + chanceCount[side] + 1, Math.round(goals * 1.8 + possPct * 0.16 + rand(1, 6) + (strength - 65) * 0.12));
+      const onT = clamp(goals + chanceCount[side] + randInt(0, 2), goals, shots);
+      const passes = Math.round(possPct * rand(8.6, 10.4) + (strength - 60) * 2);
+      const passAcc = Math.round(clamp(66 + (strength - 55) * 0.55 + (possPct - 50) * 0.25 + rand(-3, 3), 62, 93));
+      return {
+        poss: possPct, shots, onTarget: onT,
+        xg: Number(clamp(goals * 0.55 + (shots - goals) * 0.085 + rand(0.05, 0.45), 0.05, 5.5).toFixed(2)),
+        bigChances: Math.min(shots, goals + randInt(0, 2)),
+        passes, passAcc,
+        corners: clamp(Math.round(shots * 0.38 + rand(0, 3)), 0, 14),
+        fouls: randInt(7, 16),
+        offsides: randInt(0, 4),
+        tackles: randInt(12, 24),
+        yellow: T.filter(x => x.y).length,
+        red: T.filter(x => x.r).length,
+        saves: 0
+      };
+    };
+    const stats = {
+      home: mkStats('home', poss, res.hg, hS, res.ag),
+      away: mkStats('away', 100 - poss, res.ag, aS, res.hg)
+    };
+    stats.home.saves = Math.max(0, stats.away.onTarget - res.ag);
+    stats.away.saves = Math.max(0, stats.home.onTarget - res.hg);
+
+    /* ---- 6. Player ratings (everyone except the user, who is rated by the career engine) ---- */
+    for (const side of ['home', 'away']) {
+      const my = side === 'home' ? res.hg : res.ag;
+      const opp = side === 'home' ? res.ag : res.hg;
+      const resBonus = my > opp ? 0.4 : my === opp ? 0.05 : -0.35;
+      const avgOvr = teams[side].reduce((s, x) => s + x.ovr, 0) / teams[side].length;
+      for (const pl of teams[side]) {
+        if (pl.on === null || pl.isUser) continue;
+        const mins = (pl.off ?? 90) - pl.on;
+        const defensive = ['GK', 'CB', 'FB'].includes(pl.pos);
+        let raw = 6.45 + resBonus + pl.g * 0.8 + pl.a * 0.5 - pl.y * 0.1 - pl.r * 1.4
+          + (defensive && opp === 0 && mins >= 60 ? 0.45 : 0)
+          - (defensive ? opp * 0.12 : 0)
+          + (pl.pos === 'GK' ? stats[side].saves * 0.12 : 0)
+          + (pl.ovr - avgOvr) * 0.02 + rand(-0.55, 0.6);
+        const f = clamp(mins / 90 + 0.2, 0.35, 1);
+        pl.rating = Number(clamp(6.4 + (raw - 6.4) * f, 4.6, 9.7).toFixed(1));
+      }
+    }
+
+    return {
+      v: 5,
+      userSide: userPl || role === 'injured' ? userSide : null,
+      userRole: role,
+      ht,
+      events,
+      stats,
+      teams,
+      userGoals, userAssists, userChances
+    };
+  }
+
+  /* Attach the user's own rating, compute their personal match sheet & the man of the match */
+  function attachUserPerformance(state, detail, rating) {
+    const side = detail.userSide;
+    const userPl = side ? detail.teams[side].find(x => x.isUser) : null;
+    if (userPl && userPl.on !== null) userPl.rating = rating;
+
+    // Man of the match = best rated player on the pitch
+    let best = null;
+    for (const s of ['home', 'away']) {
+      for (const pl of detail.teams[s]) {
+        if (pl.rating === null) continue;
+        if (!best || pl.rating > best.pl.rating) best = { side: s, pl };
+      }
+    }
+    detail.motm = best ? { side: best.side, name: best.pl.name, rating: best.pl.rating, isUser: best.pl.isUser } : null;
+
+    if (!userPl || userPl.on === null) return null;
+    const p = state.player;
+    const minutes = Math.max(1, (userPl.off ?? 90) - userPl.on);
+    const m = minutes / 90;
+    const prof = POS_PROFILE[userPl.pos] || POS_PROFILE.CM;
+    const q = clamp(1 + (rating - 6.6) * 0.18, 0.6, 1.6);
+    const vary = (base) => Math.max(0, Math.round(base * m * q * rand(0.7, 1.3)));
+    const oppSide = side === 'home' ? 'away' : 'home';
+    const conceded = detail.events.filter(e => e.type === 'goal' && e.side === oppSide && onPitchAt(userPl, e.min)).length;
+
+    const shots = Math.max(userPl.g + detail.userChances, vary(prof.shots));
+    const onTarget = clamp(userPl.g + Math.round(detail.userChances * 0.5) + randInt(0, 1), userPl.g, shots);
+    const passes = Math.max(userPl.pos === 'GK' ? 8 : 4, vary(prof.passes));
+    const acc = clamp(Math.round(prof.acc + (p.ovr - 65) * 0.22 + (rating - 6.6) * 2 + rand(-6, 6)), 48, 98);
+    const sheet = {
+      minutes, onMin: userPl.on, offMin: userPl.off, offReason: userPl.offReason,
+      role: userPl.starter ? 'start' : 'sub',
+      goals: userPl.g, assists: userPl.a, rating,
+      shots, onTarget,
+      xg: Number((userPl.g * 0.32 + Math.max(0, shots - userPl.g) * (ATTACKING_POS.includes(userPl.pos) ? 0.085 : 0.06) + rand(0, 0.12) * m).toFixed(2)),
+      touches: Math.max(passes + 2, vary(prof.touches)),
+      passes, passesCompleted: Math.round(passes * acc / 100), passAcc: acc,
+      keyPasses: Math.max(userPl.a, vary(prof.keyP)),
+      dribbles: vary(prof.drib),
+      tackles: vary(prof.tack),
+      interceptions: vary(prof.int),
+      clearances: vary(prof.clr),
+      aerials: vary(prof.aer),
+      fouls: Math.round(rand(0, 2.2) * m),
+      saves: userPl.pos === 'GK' ? detail.stats[side].saves : 0,
+      conceded,
+      distance: Number((prof.km * m * rand(0.92, 1.08) * (0.94 + (p.fmAttrs?.stamina ?? 12) * 0.006)).toFixed(1)),
+      yellow: userPl.y, red: userPl.r
+    };
+    detail.user = sheet;
+    return sheet;
+  }
+
+  // Flattened goal list (old scoreboard format) built from the detailed timeline
+  function goalEventsFromDetail(state, detail) {
+    return detail.events.filter(e => e.type === 'goal').map(e => ({
+      min: e.min, side: e.side, icon: '⚽',
+      text: `${e.player}${e.user === 'goal' ? ' ★' : ''}${e.pen ? ' (P)' : ''}${e.assist ? ` (Asist: ${e.assist}${e.user === 'assist' ? ' ★' : ''})` : ''}`
+    }));
+  }
+
+  function calcStartChance(state, clubArg, tacticArg) {
+    const p = state.player;
+    if (!p || state.mode !== 'player') return 0;
+    const club = clubArg || getCurrentClub(state);
+    const tactic = tacticArg || getTactic(club.manager.tacticId);
+    const clubLang = D.COUNTRIES[club.country]?.lang || 'EN';
+    const langPen = (state.languages[clubLang] || 0) <= 1 ? -3 : 0;
+    const tacticFit = tactic.favoredPos.includes(p.pos) ? 5 : -4;
+    // Rotation: tired legs get rested and often come on in the second half instead
+    const rotation = p.fatigue > 72 ? (p.fatigue - 72) * 1.6 : 0;
+    return clamp((55 + (p.ovr - club.strength) * 6 + (p.trust - 55) * 0.7 + tacticFit + langPen - p.benchPenalty * 20 - rotation) / 100, 0.15, 0.95);
+  }
+
+  function getSeasonSummary(state) {
+    const p = state.player;
+    if (!p) return null;
+    ensureSeasonStats(p);
+    const st = p.seasonStats;
+    const avg = st.ratingCount ? st.ratingSum / st.ratingCount : null;
+    const ga = st.goals + st.assists;
+    return {
+      ...st,
+      avgRating: avg !== null ? Number(avg.toFixed(2)) : null,
+      minsPerGame: st.apps ? Math.round(st.minutes / st.apps) : 0,
+      minsPerGoal: st.goals ? Math.round(st.minutes / st.goals) : null,
+      minsPerGA: ga ? Math.round(st.minutes / ga) : null,
+      gaPer90: st.minutes ? Number((ga * 90 / st.minutes).toFixed(2)) : 0,
+      passAcc: st.passes ? Math.round(st.passesCompleted * 100 / st.passes) : null,
+      shotAcc: st.shots ? Math.round(st.shotsOnTarget * 100 / st.shots) : null,
+      lastRatings: st.log.filter(x => x.r).slice(-5).map(x => x.r),
+      availableMinutes: (st.apps + st.benchApps) * 90
+    };
+  }
+
+  function pushSeasonLog(state, res, entry) {
+    const p = state.player;
+    const isHome = res.homeId === state.clubId;
+    const oppId = isHome ? res.awayId : res.homeId;
+    const my = isHome ? res.hg : res.ag;
+    const op = isHome ? res.ag : res.hg;
+    p.seasonStats.log.push({
+      w: state.week, comp: res.compName, opp: getClubMeta(oppId).name, oppId, home: isHome,
+      sc: `${my}-${op}`, res: my > op ? 'G' : my === op ? 'B' : 'M',
+      ...entry
+    });
+    if (p.seasonStats.log.length > 60) p.seasonStats.log.shift();
+  }
+
   function processPlayerMatchWeek(state, res, club, tactic) {
     const p = state.player;
+    ensureSeasonStats(p);
     const isHome = res.homeId === club.id;
     const myGoals = isHome ? res.hg : res.ag;
     const oppGoals = isHome ? res.ag : res.hg;
@@ -1140,65 +1632,160 @@
       p.sharpness = clamp((p.sharpness ?? 70) - 6, 20, 100);
       const recNote = p.injuryWeeksLeft === 0 ? 'Sakatlığın tamamen iyileşti, haftaya sahadasın!' : `Kalan iyileşme süresi: ${p.injuryWeeksLeft} hafta.`;
       if (p.injuryWeeksLeft === 0) p.injuryName = '';
+      const detail = buildMatchDetail(state, res, { role: 'injured' });
+      attachUserPerformance(state, detail, null);
+      pushSeasonLog(state, res, { role: 'injured', min: 0, g: 0, a: 0, r: null });
       state.lastMatch = {
         week: state.week, compName: res.compName, homeId: res.homeId, awayId: res.awayId,
-        hg: res.hg, ag: res.ag, played: false, reason: 'Sakatlık nedeniyle tribündeydin',
-        note: recNote, events: buildMatchTimeline(state, res, 0, 0, false)
+        hg: res.hg, ag: res.ag, played: false, role: 'injured', minutes: 0,
+        reason: 'Sakatlık nedeniyle tribündeydin',
+        note: recNote, events: goalEventsFromDetail(state, detail), detail
       };
       return;
     }
 
-    const clubLang = D.COUNTRIES[club.country]?.lang || 'EN';
-    const langPen = (state.languages[clubLang] || 0) <= 1 ? -3 : 0;
-    const tacticFit = tactic.favoredPos.includes(p.pos) ? 5 : -4;
-    const startChance = clamp((55 + (p.ovr - club.strength) * 6 + (p.trust - 55) * 0.7 + tacticFit + langPen - p.benchPenalty * 20) / 100, 0.15, 0.97);
-    const played = Math.random() < startChance;
+    // 1. Squad selection: Starting XI, bench (maybe 2nd-half sub) or unused
+    const startChance = calcStartChance(state, club, tactic);
+    let role = 'start';
+    if (Math.random() >= startChance) {
+      let subChance = clamp(0.42 + (p.trust - 55) * 0.006 + (p.form - 60) * 0.004 + (p.age <= 20 ? 0.05 : 0) + (p.fatigue > 72 ? 0.25 : 0) - p.benchPenalty * 0.25, 0.12, 0.85);
+      if (p.pos === 'GK') subChance *= 0.12; // goalkeepers rarely come off the bench
+      role = Math.random() < subChance ? 'sub' : 'bench';
+    }
 
-    if (!played) {
+    if (role === 'bench') {
       p.fatigue = clamp(p.fatigue - 7, 5, 95);
       p.sharpness = clamp((p.sharpness ?? 70) - 5, 20, 100);
       p.morale = clamp(p.morale - 2, 15, 99);
       if (p.benchPenalty > 0) p.benchPenalty = Math.max(0, p.benchPenalty - 0.5);
+      p.seasonStats.benchApps++;
+      const detail = buildMatchDetail(state, res, { role: 'bench' });
+      attachUserPerformance(state, detail, null);
+      pushSeasonLog(state, res, { role: 'bench', min: 0, g: 0, a: 0, r: null });
       state.lastMatch = {
         week: state.week, compName: res.compName, homeId: res.homeId, awayId: res.awayId,
-        hg: res.hg, ag: res.ag, played: false, reason: 'Yedek kulübesinde bekledin',
-        note: `${club.manager.name} bu maçta seni oyuna almadı.`,
-        events: buildMatchTimeline(state, res, 0, 0, false)
+        hg: res.hg, ag: res.ag, played: false, role: 'bench', minutes: 0,
+        reason: 'Yedek kulübesinde bekledin',
+        note: `${club.manager.name} ısınmanı istedi ama oyuna almadı.`,
+        events: goalEventsFromDetail(state, detail), detail
       };
       return;
     }
 
-    // Player played! Compute goals, assists, rating!
-    let pGoals = 0, pAssists = 0;
-    const goalShare = p.pos === 'ST' ? 0.44 : (p.pos === 'W' || p.pos === 'CAM') ? 0.28 : (p.pos === 'CM' || p.pos === 'CDM') ? 0.14 : p.pos === 'GK' ? 0 : 0.07;
-    const astShare = (p.pos === 'CAM' || p.pos === 'W') ? 0.36 : (p.pos === 'CM' || p.pos === 'FB') ? 0.22 : p.pos === 'ST' ? 0.16 : 0.06;
+    // 2. Minutes window: when did you come on / go off?
+    let onMin = 0, offMin = null, offReason = null;
+    if (role === 'sub') {
+      const r = Math.random();
+      onMin = r < 0.07 ? randInt(24, 44) : r < 0.30 ? 46 : r < 0.78 ? randInt(55, 75) : randInt(76, 86);
+    } else {
+      const offChance = clamp(0.16 + (p.fatigue - 50) * 0.006
+        + ((p.pos === 'ST' || p.pos === 'W') ? 0.12 : p.pos === 'CAM' ? 0.08 : p.pos === 'GK' ? -0.4 : 0)
+        + (p.age >= 32 ? 0.08 : 0) + ((p.sharpness ?? 70) < 55 ? 0.1 : 0), 0, 0.62);
+      if (Math.random() < offChance) { offMin = randInt(58, 88); offReason = 'tactical'; }
+    }
+    const windowEnd = () => offMin ?? 90;
 
-    for (let g = 0; g < myGoals; g++) {
-      if (Math.random() < goalShare * clamp(p.ovr / Math.max(55, club.strength), 0.7, 1.35)) pGoals++;
-      else if (Math.random() < astShare * clamp(p.ovr / Math.max(55, club.strength), 0.7, 1.35)) pAssists++;
+    // 3. Discipline (card minute must fall inside your minutes)
+    const discMod = clamp(1.35 - (p.discipline ?? 74) * 0.006, 0.65, 1.35);
+    const minF0 = (windowEnd() - onMin) / 90;
+    let yellowMin = null, redMin = null;
+    if (Math.random() < 0.13 * discMod * clamp(minF0 + 0.15, 0.3, 1)) yellowMin = randBetween(onMin + 2, windowEnd());
+    if (Math.random() < 0.015 * discMod * clamp(minF0 + 0.15, 0.3, 1)) {
+      redMin = randBetween(Math.max(onMin + 4, yellowMin ? yellowMin + 3 : 15), windowEnd());
+      if (redMin > 90) redMin = null;
+    }
+    if (redMin !== null) {
+      if (yellowMin && yellowMin > redMin) yellowMin = null;
+      offMin = redMin; offReason = 'red';
     }
 
+    // 4. In-match injury roll (based on post-match fatigue)
+    const focus = D.TRAINING_FOCUSES.find(f => f.id === p.trainingFocus) || D.TRAINING_FOCUSES[0];
+    const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
+    const staffHelp = (state.life.staff.nutrition ? -2 : 0) + (state.life.staff.physio ? -2 : 0);
+    const appFat = state.matchApproach === 'attack' ? 3 : state.matchApproach === 'control' ? -2 : 0;
+    const projF = clamp((windowEnd() - onMin) / 90, 0.1, 1);
+    const fatigueGain = Math.round((focus.fatigueDelta * 0.25 + 4 + appFat) * (0.35 + 0.65 * projF)) + intensity.fatigueMod + staffHelp;
+    const projFatigue = clamp(p.fatigue + fatigueGain, 5, 96);
+    let injChance = 0.014 * focus.injuryMod * intensity.injuryMod * p.traits.injuryProneness * (0.4 + 0.6 * projF);
+    if (projFatigue > 68) injChance *= 2.0;
+    if (projFatigue > 84) injChance *= 2.2;
+    if (state.life.staff.physio) injChance *= 0.68;
+    if (p.age >= 31) injChance *= 1.3;
+    let injOccurred = null, injuryMin = null;
+    if (Math.random() < injChance) {
+      const r = Math.random();
+      const pool = r > 0.90 ? D.INJURIES.filter(i => i.severity === 'severe')
+        : r > 0.72 ? D.INJURIES.filter(i => i.severity === 'serious')
+        : r > 0.45 ? D.INJURIES.filter(i => i.severity === 'moderate')
+        : D.INJURIES.filter(i => i.severity === 'minor');
+      injOccurred = pick(pool);
+      injuryMin = randBetween(onMin + 3, Math.max(onMin + 3, windowEnd() - 1));
+      if (injuryMin < windowEnd() && injuryMin <= 89) {
+        offMin = injuryMin; offReason = 'injury';
+        if (yellowMin && yellowMin > injuryMin) yellowMin = null;
+        if (redMin && redMin > injuryMin) redMin = null;
+      }
+    }
+
+    // 5. Build the full match: lineups, subs, cards, goals, chances, stats
+    const mult = clamp(p.ovr / Math.max(55, club.strength), 0.7, 1.35);
+    const goalShare = p.pos === 'ST' ? 0.44 : (p.pos === 'W' || p.pos === 'CAM') ? 0.28 : (p.pos === 'CM' || p.pos === 'CDM') ? 0.14 : p.pos === 'GK' ? 0 : 0.07;
+    const astShare = (p.pos === 'CAM' || p.pos === 'W') ? 0.36 : (p.pos === 'CM' || p.pos === 'FB') ? 0.22 : p.pos === 'ST' ? 0.16 : 0.06;
+    const detail = buildMatchDetail(state, res, {
+      role, onMin, offMin, offReason, yellowMin, redMin, injuryMin,
+      injuryName: injOccurred?.name, goalShare, astShare, mult
+    });
+    const userPl = detail.teams[detail.userSide].find(x => x.isUser);
+    const pGoals = detail.userGoals;
+    const pAssists = detail.userAssists;
+    const minutes = Math.max(1, (userPl.off ?? 90) - userPl.on);
+    const minF = minutes / 90;
+    const yellow = userPl.y ? 1 : 0;
+    const red = userPl.r ? 1 : 0;
+
+    // 6. Match rating (short cameos stay close to 6.5)
     const winBonus = myGoals > oppGoals ? 0.45 : myGoals === oppGoals ? 0.1 : -0.35;
     const shockPen = p.justPromotedOrJumped ? -0.40 : 0;
     const sharpMod = ((p.sharpness ?? 70) - 65) * 0.008;
     const tacFitMod = ((p.tacticalFit ?? 68) - 65) * 0.006;
-    const contribBonus = pGoals * 0.75 + pAssists * 0.45 + (p.pos === 'GK' && oppGoals === 0 ? 0.75 : 0);
-    const rating = clamp(Number((6.45 + winBonus + contribBonus + sharpMod + tacFitMod + (p.ovr - opp.strength) * 0.03 + shockPen + rand(-0.65, 0.65)).toFixed(1)), 4.9, 9.8);
-    const discMod = clamp(1.35 - (p.discipline ?? 74) * 0.006, 0.65, 1.35);
-    const yellow = Math.random() < 0.13 * discMod ? 1 : 0;
-    const red = Math.random() < 0.015 * discMod ? 1 : 0;
-    const motm = rating >= 8.2 && myGoals >= oppGoals;
+    const concededWhileOn = detail.events.filter(e => e.type === 'goal' && e.side !== detail.userSide && onPitchAt(userPl, e.min)).length;
+    const cleanBonus = (p.pos === 'GK' || p.pos === 'CB' || p.pos === 'FB') && concededWhileOn === 0 && minutes >= 60 ? (p.pos === 'GK' ? 0.75 : 0.4) : 0;
+    const contribBonus = pGoals * 0.75 + pAssists * 0.45 + cleanBonus;
+    const raw = 6.45 + winBonus * (0.4 + 0.6 * minF) + contribBonus + sharpMod + tacFitMod + (p.ovr - opp.strength) * 0.03 + shockPen - red * 1.3 + rand(-0.65, 0.65);
+    const rating = clamp(Number((6.4 + (raw - 6.4) * clamp(minF + 0.25, 0.45, 1) + (pGoals + pAssists) * 0.25 * (1 - Math.min(1, minF))).toFixed(1)), 4.5, 9.8);
 
-    p.seasonStats.apps++;
-    p.seasonStats.goals += pGoals;
-    p.seasonStats.assists += pAssists;
-    p.seasonStats.ratingSum += rating;
-    p.seasonStats.ratingCount++;
-    p.seasonStats.yellow += yellow;
-    p.seasonStats.red += red;
-    if (motm) p.seasonStats.motm++;
+    const sheet = attachUserPerformance(state, detail, rating);
+    const motm = !!detail.motm?.isUser && rating >= 7.5;
+
+    // 7. Season & career sheets
+    const st = p.seasonStats;
+    st.apps++;
+    if (role === 'start') st.starts++; else st.subApps++;
+    st.minutes += minutes;
+    st.goals += pGoals;
+    st.assists += pAssists;
+    st.ratingSum += rating;
+    st.ratingCount++;
+    st.yellow += yellow;
+    st.red += red;
+    if (motm) st.motm++;
+    st.shots += sheet.shots;
+    st.shotsOnTarget += sheet.onTarget;
+    st.xg = Number((st.xg + sheet.xg).toFixed(2));
+    st.keyPasses += sheet.keyPasses;
+    st.passes += sheet.passes;
+    st.passesCompleted += sheet.passesCompleted;
+    st.dribbles += sheet.dribbles;
+    st.tackles += sheet.tackles;
+    st.interceptions += sheet.interceptions;
+    st.saves += sheet.saves;
+    st.distance = Number((st.distance + sheet.distance).toFixed(1));
+    if ((p.pos === 'GK' || p.pos === 'CB' || p.pos === 'FB' || p.pos === 'CDM') && concededWhileOn === 0 && minutes >= 60) st.cleanSheets++;
+    pushSeasonLog(state, res, { role, min: minutes, on: userPl.on, off: userPl.off, g: pGoals, a: pAssists, r: rating, y: yellow, rc: red, motm });
 
     p.careerTotals.apps++;
+    p.careerTotals.minutes = (p.careerTotals.minutes || 0) + minutes;
     p.careerTotals.goals += pGoals;
     p.careerTotals.assists += pAssists;
 
@@ -1210,60 +1797,47 @@
       p.mediaRep = clamp((p.mediaRep || 50) + 2, 10, 99);
     }
 
-    // Weekly Fatigue, Form, Sharpness, Tactical Familiarity, Trust & Micro-Evolution!
-    const focus = D.TRAINING_FOCUSES.find(f => f.id === p.trainingFocus) || D.TRAINING_FOCUSES[0];
-    const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
-    const staffHelp = (state.life.staff.nutrition ? -2 : 0) + (state.life.staff.physio ? -2 : 0);
-    const appFat = state.matchApproach === 'attack' ? 3 : state.matchApproach === 'control' ? -2 : 0;
-    p.fatigue = clamp(p.fatigue + Math.round(focus.fatigueDelta * 0.25) + 4 + appFat + intensity.fatigueMod + staffHelp, 5, 96);
-    p.sharpness = clamp((p.sharpness ?? 70) + 6, 20, 100);
-    p.tacticalFit = clamp((p.tacticalFit ?? 68) + 3, 25, 100);
-    p.form = clamp(Math.round(p.form + (rating - 6.6) * 4.2), 25, 98);
-    p.trust = clamp(Math.round(p.trust + (rating - 6.55) * 3.0 - red * 8), 15, 99);
-    p.fans = clamp(Math.round(p.fans + (rating - 6.6) * 2.4 + pGoals * 1.6), 15, 99);
+    // 8. Weekly Fatigue, Form, Sharpness, Tactical Familiarity, Trust (scaled by minutes)
+    const realGain = Math.round((focus.fatigueDelta * 0.25 + 4 + appFat) * (0.35 + 0.65 * minF)) + intensity.fatigueMod + staffHelp;
+    p.fatigue = clamp(p.fatigue + realGain, 5, 96);
+    p.sharpness = clamp((p.sharpness ?? 70) + Math.round(2 + 4 * minF), 20, 100);
+    p.tacticalFit = clamp((p.tacticalFit ?? 68) + (role === 'start' ? 3 : 2), 25, 100);
+    const impact = 0.5 + 0.5 * minF;
+    p.form = clamp(Math.round(p.form + (rating - 6.6) * 4.2 * impact), 25, 98);
+    p.trust = clamp(Math.round(p.trust + (rating - 6.55) * 3.0 * impact - red * 8 + (role === 'sub' && rating >= 7.3 ? 2 : 0)), 15, 99);
+    p.fans = clamp(Math.round(p.fans + (rating - 6.6) * 2.4 * impact + pGoals * 1.6), 15, 99);
     p.mediaRep = clamp(Math.round((p.mediaRep ?? 52) + (motm ? 3 : rating >= 7.5 ? 1 : rating <= 5.7 ? -2 : 0)), 10, 99);
-    if (p.justPromotedOrJumped && p.seasonStats.apps >= 6) p.justPromotedOrJumped = false;
+    if (role === 'sub') p.morale = clamp(p.morale - (minutes < 15 ? 1 : 0) + (pGoals ? 2 : 0), 15, 99);
+    if (p.justPromotedOrJumped && st.apps >= 6) p.justPromotedOrJumped = false;
 
-    // Weekly injury check
-    let injChance = 0.014 * focus.injuryMod * intensity.injuryMod * p.traits.injuryProneness;
-    if (p.fatigue > 68) injChance *= 2.0;
-    if (p.fatigue > 84) injChance *= 2.2;
-    if (state.life.staff.physio) injChance *= 0.68;
-    if (p.age >= 31) injChance *= 1.3;
-    let injOccurred = null;
-    if (Math.random() < injChance) {
-      const r = Math.random();
-      const pool = r > 0.90 ? D.INJURIES.filter(i => i.severity === 'severe')
-        : r > 0.72 ? D.INJURIES.filter(i => i.severity === 'serious')
-        : r > 0.45 ? D.INJURIES.filter(i => i.severity === 'moderate')
-        : D.INJURIES.filter(i => i.severity === 'minor');
-      injOccurred = pick(pool);
-      applyInjury(state, injOccurred);
-    }
+    if (injOccurred) applyInjury(state, injOccurred);
 
     // Weekly attribute progression every 4 matches played
-    if (p.seasonStats.apps % 4 === 0) {
-      evolvePlayerQuarterly(state, rating, focus);
-    }
+    if (st.apps % 4 === 0) evolvePlayerQuarterly(state, rating, focus);
 
-    const timeline = buildMatchTimeline(state, res, pGoals, pAssists, true);
+    const roleText = role === 'start'
+      ? (userPl.off !== null ? `İlk 11 · ${userPl.off}' ${offReason === 'red' ? 'kırmızı kart' : offReason === 'injury' ? 'sakatlanıp çıktı' : 'oyundan alındı'}` : 'İlk 11 · 90 dk')
+      : `${userPl.on}' oyuna girdi${userPl.off !== null ? ` · ${userPl.off}' ${offReason === 'red' ? 'kırmızı kart' : 'çıktı'}` : ''}`;
+
     state.lastMatch = {
       week: state.week, compName: res.compName, homeId: res.homeId, awayId: res.awayId,
-      hg: res.hg, ag: res.ag, played: true, rating, pGoals, pAssists, yellow, red, motm,
+      hg: res.hg, ag: res.ag, played: true, role, minutes, onMin: userPl.on, offMin: userPl.off, offReason,
+      roleText, rating, pGoals, pAssists, yellow, red, motm,
       injury: injOccurred ? `${injOccurred.name} (${injOccurred.weeks} hafta)` : null,
-      events: timeline
+      events: goalEventsFromDetail(state, detail), detail
     };
 
-    // Log notable matchdays (goals, MOTM, injury, derby, or every 5th match) to feed
-    if (pGoals >= 2 || motm || injOccurred || red || p.seasonStats.apps % 4 === 1) {
+    // Log notable matchdays (goals, MOTM, injury, red, subbed-in impact, or every 4th match) to feed
+    if (pGoals >= 1 || motm || injOccurred || red || (role === 'sub' && pAssists) || st.apps % 4 === 1) {
       const hName = getClubMeta(res.homeId).name;
       const aName = getClubMeta(res.awayId).name;
       addFeed(state, {
         title: `${hName} ${res.hg}–${res.ag} ${aName} (${res.compName})`,
-        body: `${pGoals} gol · ${pAssists} asist · Maç Puanı: ${rating}${motm ? ' · ⭐ MAÇIN ADAMI!' : ''}${injOccurred ? `\n⚠️ Sakatlandın: ${injOccurred.name} (${injOccurred.weeks} hafta yoksun).` : ''}`,
+        body: `${roleText} · ${pGoals} gol · ${pAssists} asist · Maç Puanı: ${rating}${motm ? ' · ⭐ MAÇIN ADAMI!' : ''}${injOccurred ? `\n⚠️ Sakatlandın: ${injOccurred.name} (${injOccurred.weeks} hafta yoksun).` : ''}`,
         tone: injOccurred || red ? 'negative' : motm || rating >= 7.6 ? 'positive' : 'neutral',
         deltas: [
           { label: `Puan ${rating}`, type: rating >= 7.2 ? 'pos' : rating <= 5.9 ? 'neg' : 'neu' },
+          { label: `⏱ ${minutes} dk`, type: 'neu' },
           ...(pGoals ? [{ label: `⚽ ${pGoals} Gol`, type: 'pos' }] : []),
           ...(pAssists ? [{ label: `🅰️ ${pAssists} Asist`, type: 'pos' }] : [])
         ]
@@ -1310,12 +1884,13 @@
       m.rating = calcManagerRating(m.attrs);
     }
 
-    const timeline = buildMatchTimeline(state, res, 0, 0, false);
+    const detail = buildMatchDetail(state, res, null);
+    attachUserPerformance(state, detail, null);
     state.lastMatch = {
       week: state.week, compName: res.compName, homeId: res.homeId, awayId: res.awayId,
       hg: res.hg, ag: res.ag, played: true, isManager: true,
       resultText: myG > opG ? 'GALİBİYET' : myG === opG ? 'BERABERLİK' : 'MAĞLUBİYET',
-      events: timeline
+      events: goalEventsFromDetail(state, detail), detail
     };
 
     if (myG >= 3 || opG >= 3 || state.week % 3 === 0) {
@@ -1325,43 +1900,6 @@
         tone: myG > opG ? 'positive' : myG < opG ? 'negative' : 'neutral'
       });
     }
-  }
-
-  function buildMatchTimeline(state, res, userGoals, userAssists, userPlayed) {
-    const events = [];
-    const hClub = getClub(state, res.homeId);
-    const aClub = getClub(state, res.awayId);
-    const isHome = res.homeId === state.clubId;
-
-    const pickScorer = (club, isUserClub) => {
-      if (isUserClub && state.squad.length) {
-        const atts = state.squad.filter(x => x.pos === 'ST' || x.pos === 'W' || x.pos === 'CAM');
-        return pick(atts.length ? atts : state.squad).name;
-      }
-      if (club.realPlayers.length) return pick(club.realPlayers)[0];
-      return randomPersonName(club.country);
-    };
-
-    let uGLeft = userPlayed ? userGoals : 0;
-    let uALeft = userPlayed ? userAssists : 0;
-
-    for (let i = 0; i < res.hg; i++) {
-      const min = randInt(4, 92);
-      let scorer = pickScorer(hClub, isHome);
-      let note = '';
-      if (isHome && uGLeft > 0) { scorer = `${state.name} ★`; uGLeft--; }
-      else if (isHome && uALeft > 0) { note = ` (Asist: ${state.name} ★)`; uALeft--; }
-      events.push({ min, side: 'home', icon: '⚽', text: `${scorer}${note}` });
-    }
-    for (let i = 0; i < res.ag; i++) {
-      const min = randInt(4, 92);
-      let scorer = pickScorer(aClub, !isHome);
-      let note = '';
-      if (!isHome && uGLeft > 0) { scorer = `${state.name} ★`; uGLeft--; }
-      else if (!isHome && uALeft > 0) { note = ` (Asist: ${state.name} ★)`; uALeft--; }
-      events.push({ min, side: 'away', icon: '⚽', text: `${scorer}${note}` });
-    }
-    return events.sort((a, b) => a.min - b.min);
   }
 
   function evolvePlayerQuarterly(state, recentRating, focus) {
@@ -1519,7 +2057,7 @@
       }
       state.careerLog.push({
         season: sLabel, mode: 'player', club: club.name, league: league.name,
-        rank, ovr: state.player.ovr, apps: st.apps, goals: st.goals, assists: st.assists,
+        rank, ovr: state.player.ovr, apps: st.apps, starts: st.starts || 0, minutes: st.minutes || 0, goals: st.goals, assists: st.assists,
         avgRating: avgR, notes: notes.join(' · ') || `${rank}. sıra`
       });
     } else {
@@ -1655,7 +2193,7 @@
       state.player.fatigue = clamp(state.player.fatigue - 28, 8, 50);
       state.player.injuryWeeksLeft = 0;
       state.player.injuryName = '';
-      state.player.seasonStats = { apps: 0, goals: 0, assists: 0, ratingSum: 0, ratingCount: 0, yellow: 0, red: 0, injuryWeeks: 0, motm: 0 };
+      state.player.seasonStats = newSeasonStats();
       if (state.player.contractYears === 0) state.player.contractYears = 1;
     } else {
       state.manager.age += 1;
@@ -2333,6 +2871,7 @@
     getSortedTable, getClubLeagueRank, getUserLeagueRank,
     formatEuro, formatEuroFull, randomPersonName,
     generateFMAttrs, calcRoleStars, buildInspectablePlayer, ensurePlayerFM,
+    ensureSeasonStats, calcStartChance, getSeasonSummary,
     createNewCareer, advanceWeek, quickSimWeeks,
     resolveEventChoice, negotiateOffer, acceptOffer,
     takeLanguageCourse, buyInvestment, togglePersonalStaff, changeAgent,
