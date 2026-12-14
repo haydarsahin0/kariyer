@@ -456,7 +456,7 @@
       <p class="msg-text"><span class="msg-who">${who}</span>${escapeHtml(m.text)}</p>
       ${deltaChips(m.preDeltas)}
       ${pending ? `<div class="msg-choices">${m.choices.map((c, i) => `<button type="button" class="choice-line" data-answer="${m.id}" data-idx="${i}"><span class="choice-l">${escapeHtml(c.label)}</span>${c.hint ? `<span class="choice-h">${escapeHtml(c.hint)}</span>` : ''}</button>`).join('')}</div><div class="msg-expire">Cevap vermezsen birkaç hafta içinde konu kapanır.</div>`
-        : `${chosen ? `<div class="msg-q"><span class="msg-who">Sen</span>${escapeHtml(chosen.label)}${m.expired ? ' <em>(cevapsız kaldı)</em>' : ''}</div>` : ''}
+        : `${chosen ? `<div class="msg-q"><span class="msg-who">Sen</span>${escapeHtml(chosen.label)}${m.expired ? ' <em>(cevapsız kaldı)</em>' : m.auto ? ' <em>(otomatik)</em>' : ''}</div>` : ''}
            ${m.reply ? `<div class="msg-reply"><span class="msg-who">${who}</span>${escapeHtml(m.reply)}</div>` : ''}
            ${deltaChips(m.deltas)}`}
     </article>`;
@@ -547,6 +547,7 @@
   }
   function announceNewTalks(beforeIds) {
     if (!STATE.inbox) return;
+    if (window.KariyerTalks?.quiet && window.KariyerTalks.quiet(STATE)) return; // questions off: no interruptions
     const fresh = STATE.inbox.filter(m => !beforeIds.has(m.id) && !m.mine);
     if (!fresh.length) return;
     const K = window.KariyerTalks;
@@ -1670,7 +1671,7 @@
     } else {
       const intl = STATE.competitions.intl;
       if (intl) {
-        root.innerHTML = renderBracketPanel(intl.bracket, `Milli Takım Turnuvası · ${intl.year}`);
+        root.innerHTML = `<div class="section-stack">${renderIntlSummary(intl)}${renderBracketPanel(intl.bracket, `Milli Takım Turnuvası · ${intl.year}`)}${renderIntlGroups(intl)}</div>`;
       } else {
         const nextEven = (STATE.season + 1) % 2 === 0 ? STATE.season + 1 : STATE.season + 2;
         const userNat = D.BIRTH_NATIONS[STATE.nationality] || D.BIRTH_NATIONS.TR;
@@ -1846,9 +1847,66 @@
       </div>`;
   }
 
+
+  function renderIntlSummary(intl) {
+    const nat = D.BIRTH_NATIONS[intl.natCode] || D.BIRTH_NATIONS.TR;
+    const br = intl.bracket;
+    const inField = br.rounds[0].matches.some(m => m.a.id === nat.code || m.b.id === nat.code)
+      || (br.groups || []).some(g => g.rows.some(r => r.t.id === nat.code));
+    let stage = 'Elemelerde kaldı, turnuvaya katılamadı';
+    if (inField) {
+      let rounds = 0;
+      for (const rd of br.rounds) if (rd.matches.some(m => m.a.id === nat.code || m.b.id === nat.code)) rounds++;
+      stage = br.champion?.id === nat.code ? 'Şampiyon'
+        : rounds === 0 ? 'Grup aşamasında elendi'
+        : ['Son 16\'da elendi', 'Çeyrek finalde elendi', 'Yarı finalde elendi', 'Finalde kaybetti'][rounds - 1];
+    }
+    const fin = br.rounds[3]?.matches?.[0];
+    const runner = fin ? [fin.a, fin.b].find(t => t.id !== br.champion?.id) : null;
+    return `
+      <div class="panel">
+        <div class="panel-header"><h2>${escapeHtml(intl.name)}</h2><span class="panel-meta">${br.groups ? `${br.groups.length * 4} takım · ${br.groups.length} grup + Son 16` : '16 takım · eleme usulü'}</span></div>
+        <div class="award-lines intl-sum">
+          <div class="award-line"><span class="aw-k">Şampiyon</span><span class="aw-v"><strong>${escapeHtml(br.champion?.name || '—')}</strong></span><span class="aw-n">${fin ? (fin.winner?.id === fin.b.id ? `${fin.sb}–${fin.sa}` : `${fin.sa}–${fin.sb}`) + (fin.penNote ? ' (pen.)' : '') : ''}</span></div>
+          <div class="award-line"><span class="aw-k">Finalist</span><span class="aw-v">${escapeHtml(runner?.name || '—')}</span><span class="aw-n"></span></div>
+          <div class="award-line ${inField ? 'is-me' : ''}"><span class="aw-k">${nat.flag} ${escapeHtml(nat.name)}</span><span class="aw-v">${stage}${intl.calledUp ? ' · <strong>sen kadrodaydın</strong>' : ''}</span><span class="aw-n"></span></div>
+        </div>
+      </div>`;
+  }
+  function renderIntlGroups(intl) {
+    const groups = intl.bracket.groups;
+    if (!groups || !groups.length) return '';
+    const natCode = intl.natCode;
+    const nQ = groups.length === 6 ? 'İlk 2 + en iyi 4 üçüncü' : 'İlk 2 takım';
+    return `
+      <div class="panel">
+        <div class="panel-header"><h2>Grup Aşaması</h2><span class="panel-meta">${nQ} Son 16'ya kalır</span></div>
+        <div class="intl-groups">
+          ${groups.map(g => `
+            <div class="intl-group">
+              <div class="leader-head"><span>${escapeHtml(g.name)}</span><span>P</span></div>
+              <table class="data-table intl-gt">
+                <tbody>
+                  ${g.rows.map((r, i) => {
+                    const through = intl.bracket.rounds[0].matches.some(m => m.a.id === r.t.id || m.b.id === r.t.id);
+                    return `<tr class="${r.t.id === natCode ? 'user-row' : ''} ${through ? 'gt-through' : 'gt-out'}">
+                      <td class="pos-cell">${i + 1}</td>
+                      <td><div class="club-cell">${renderCrestSVG(r.t, 18)}<span>${escapeHtml(r.t.name)}</span></div></td>
+                      <td class="num-col">${r.w}-${r.d}-${r.l}</td>
+                      <td class="num-col">${r.gf}:${r.ga}</td>
+                      <td class="num-col"><strong>${r.pts}</strong></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
   function renderBracketPanel(bracket, subtitle) {
     if (!bracket) return '<div class="panel"><div class="empty-state">Turnuva verisi henüz oluşmadı.</div></div>';
-    const isIntl = /EURO|Dünya|Copa|Afrika|Asya|Gold|Okyanusya/.test(bracket.name);
+    const isIntl = !!bracket.intl || /EURO|Dünya|Copa|Afrika|Asya|Gold|Okyanusya/.test(bracket.name);
     const userTeamId = isIntl ? STATE.nationality : STATE.clubId;
 
     return `
@@ -2622,6 +2680,13 @@
         <label class="btn-secondary btn-sm file-upload-btn" for="import-json-modal">JSON İçe Aktar<input type="file" id="import-json-modal" accept=".json,application/json" hidden /></label>
         <button type="button" class="btn-ghost btn-sm" id="btn-back-start">Ana Menüye Dön</button>
       </div>
+      <div class="setting-row">
+        <div>
+          <strong>Kulüp içi sorular</strong>
+          <span>Kapalıyken hoca, başkan ve diğerleri sana soru sormaz: konuşmalar Kulüp İçi sekmesine bilgi olarak düşer, en makul cevap otomatik verilir, hiçbir şey oyunu durdurmaz.</span>
+        </div>
+        <button type="button" class="btn-ghost btn-sm ${STATE.settings?.talkQuestions ? 'is-on' : ''}" id="btn-toggle-questions">${STATE.settings?.talkQuestions ? 'Açık' : 'Kapalı'}</button>
+      </div>
       <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:8px;">
         <strong style="font-size:12px;color:var(--text-secondary);">KAYIT SLOTLARI</strong>
         ${slots.map(sl => `
@@ -2642,6 +2707,13 @@
 
     openModal('Kariyer Kayıt & Ayarlar', body, '<button type="button" class="btn-secondary" id="btn-close-menu">Kapat</button>');
     document.getElementById('btn-close-menu').addEventListener('click', closeModal);
+    document.getElementById('btn-toggle-questions').addEventListener('click', () => {
+      STATE.settings = { ...(STATE.settings || {}), talkQuestions: !STATE.settings?.talkQuestions };
+      E.saveToSlot(STATE);
+      showToast(STATE.settings.talkQuestions ? 'Kulüp içi sorular açıldı.' : 'Kulüp içi sorular kapatıldı. Artık oyun akışın bölünmeyecek.');
+      openMenuModal();
+      renderAll();
+    });
     document.getElementById('btn-export-json').addEventListener('click', () => { E.exportStateJson(STATE); showToast('Kariyer JSON dosyası indirildi.'); });
     document.getElementById('import-json-modal').addEventListener('change', handleJsonImport);
     document.getElementById('btn-back-start').addEventListener('click', () => {

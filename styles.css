@@ -4074,3 +4074,19 @@ html {
   :root .tots-club { display: none; }
   :root .award-line { grid-template-columns: 100px 1fr auto; }
 }
+
+/* ---------- V6.2: Milli takım turnuvası grup aşaması ---------- */
+:root .intl-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0; border-top: 1px solid var(--border-subtle); }
+:root .intl-group { padding: 12px 16px 14px; border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); min-width: 0; }
+:root .intl-gt { width: 100%; }
+:root .intl-gt td { padding: 6px 4px; font-size: 13px; }
+:root .intl-gt tr.gt-through td.pos-cell { box-shadow: inset 3px 0 0 var(--accent); }
+:root .intl-gt tr.gt-out td { color: var(--text-muted); }
+:root .intl-gt tr.user-row td { background: var(--flood-soft); color: var(--text-primary); }
+:root .intl-sum .award-line { grid-template-columns: 170px 1fr auto; }
+
+/* ---------- V6.4: ayarlar satırı ---------- */
+:root .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border-subtle); }
+:root .setting-row strong { display: block; font-family: var(--font-display); text-transform: uppercase; letter-spacing: .05em; font-size: 13px; }
+:root .setting-row span { display: block; font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; max-width: 520px; }
+:root .setting-row .is-on { background: var(--ink); color: var(--paper); border-color: var(--ink); }

@@ -1231,11 +1231,24 @@
       date: E().getDateLabel(s), season: s.season
     };
     if (tpl.onCreate) msg.preDeltas = tpl.onCreate(s, d);
+    // Quiet mode (default): nobody waits for an answer. The calm, middle-of-the-road reply is given
+    // automatically (no "you didn't answer" penalty) and the conversation is just logged in Kulüp İçi.
+    if (quiet(s) && msg.choices && msg.choices.length) {
+      const ig = tpl.ignore ? tpl.ignore(s, d) : { pick: 0 };
+      const pick = msg.choices[ig.pick] ? ig.pick : 0;
+      const r = tpl.resolve(s, d, pick);
+      msg.resolved = true; msg.auto = true; msg.answerIdx = pick; msg.unread = false;
+      msg.reply = r.reply;
+      msg.deltas = applyEff(s, r.eff);
+    }
     s.inbox.unshift(msg);
     s.talkMeta.last[tplId] = tickOf(s);
     trim(s);
     return msg;
   }
+
+  // Questions are off unless the player switches them on in the menu
+  function quiet(s) { return !(s.settings && s.settings.talkQuestions); }
 
   function answer(state, msgId, idx) {
     ensure(state);
@@ -1257,6 +1270,21 @@
 
   function expireOld(s) {
     const t = tickOf(s);
+    if (quiet(s)) {
+      // Questions switched off: settle anything still waiting with the calm default, no penalty
+      for (const msg of s.inbox) {
+        if (msg.resolved || !msg.choices || !msg.choices.length) continue;
+        const tpl = T[msg.tpl];
+        if (!tpl) { msg.resolved = true; continue; }
+        const ig = tpl.ignore ? tpl.ignore(s, msg.data || {}) : { pick: 0 };
+        const pick = msg.choices[ig.pick] ? ig.pick : 0;
+        const r = tpl.resolve(s, msg.data || {}, pick);
+        msg.resolved = true; msg.auto = true; msg.answerIdx = pick; msg.unread = false;
+        msg.reply = r.reply;
+        msg.deltas = applyEff(s, r.eff);
+      }
+      return;
+    }
     for (const msg of s.inbox) {
       if (msg.resolved || !msg.choices || !msg.choices.length || msg.expires === undefined || msg.expires > t) continue;
       const tpl = T[msg.tpl];
@@ -1383,10 +1411,11 @@
       const m = create(s, c.tpl, c.data);
       if (m) created.push(m);
     }
-    return { urgent: created.some(m => m.prio >= 3), created: created.length };
+    return { urgent: !quiet(s) && created.some(m => m.prio >= 3), created: created.length };
   }
 
   global.KariyerTalks = {
+    quiet,
     onWeek, getContacts, topicsFor, askTopic, answer, markRead,
     pendingCount, unreadCount, getTargets, ensure,
     _templates: T

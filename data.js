@@ -233,6 +233,53 @@
     TR._v2627 = true;
   })(global.KariyerWorldDB);
 
+  /* ---------- 2025/26 güç sıralaması: büyük liglerin üst sıraları ----------
+     Veritabanındaki güçler kaba basamaklıydı (ör. Premier Lig'de 5 kulüp aynı 86). Kadro değeri ve
+     son sezon performanslarına göre yaklaşık güçler: hiyerarşi gerçeğe yakın olsun diye. */
+  (function applyStrength2526(DB) {
+    if (!DB || DB._str2526) return;
+    Object.defineProperty(DB, '_str2526', { value: true, enumerable: false });
+    const S = {
+      EN: { 'Arsenal FC': 88, 'Manchester City': 88, 'Liverpool FC': 87, 'Chelsea FC': 86, 'Newcastle United': 84, 'Manchester United': 83, 'Tottenham Hotspur': 83, 'Aston Villa': 82, 'Brighton & Hove Albion': 81, 'Nottingham Forest': 80, 'Crystal Palace': 80, 'Brentford FC': 79, 'AFC Bournemouth': 79, 'West Ham United': 78, 'Everton FC': 78, 'Fulham FC': 78, 'Wolverhampton Wanderers': 77, 'Leeds United': 77, 'Sunderland AFC': 77, 'Burnley FC': 76 },
+      ES: { 'Real Madrid': 89, 'FC Barcelona': 88, 'Atlético de Madrid': 85, 'Athletic Bilbao': 80, 'Villarreal CF': 80, 'Real Betis Balompié': 79, 'Real Sociedad': 78, 'Celta de Vigo': 76, 'Sevilla FC': 76, 'Valencia CF': 75, 'Girona FC': 75, 'RCD Espanyol Barcelona': 75, 'CA Osasuna': 75, 'Rayo Vallecano': 75, 'RCD Mallorca': 74, 'Getafe CF': 74, 'Deportivo Alavés': 74, 'Elche CF': 73, 'Levante UD': 72, 'Real Oviedo': 72 },
+      DE: { 'Bayern Munich': 89, 'Borussia Dortmund': 83, 'Bayer 04 Leverkusen': 82, 'RB Leipzig': 81, 'Eintracht Frankfurt': 80, 'VfB Stuttgart': 80, 'TSG 1899 Hoffenheim': 77, 'SC Freiburg': 77, 'VfL Wolfsburg': 77, 'SV Werder Bremen': 76, 'Borussia Mönchengladbach': 76, '1.FSV Mainz 05': 76, 'FC Augsburg': 75, '1.FC Union Berlin': 75, 'Hamburger SV': 74, '1.FC Köln': 74, 'FC St. Pauli': 73, '1.FC Heidenheim 1846': 72 },
+      IT: { 'Inter Milan': 86, 'SSC Napoli': 85, 'Juventus FC': 84, 'AC Milan': 84, 'Atalanta BC': 82, 'AS Roma': 81, 'Como 1907': 80, 'Bologna FC 1909': 80, 'SS Lazio': 79, 'ACF Fiorentina': 78, 'Torino FC': 76, 'Parma Calcio 1913': 75, 'Udinese Calcio': 75, 'US Sassuolo': 75, 'Genoa CFC': 75, 'Hellas Verona': 74, 'Cagliari Calcio': 73, 'Pisa Sporting Club': 72, 'US Cremonese': 72, 'US Lecce': 72 },
+      FR: { 'Paris Saint-Germain': 89, 'Olympique Marseille': 81, 'AS Monaco': 80, 'LOSC Lille': 79, 'Olympique Lyon': 79, 'RC Lens': 78, 'RC Strasbourg Alsace': 78, 'OGC Nice': 77, 'Stade Rennais FC': 77, 'Paris FC': 74, 'Stade Brestois 29': 74, 'FC Toulouse': 74, 'FC Nantes': 73, 'FC Lorient': 72, 'AJ Auxerre': 72, 'Le Havre AC': 72, 'FC Metz': 71, 'Angers SCO': 70 },
+      TR: { 'Galatasaray': 81, 'Fenerbahçe': 80, 'Beşiktaş': 77, 'Trabzonspor': 76, 'Başakşehir FK': 73, 'Samsunspor': 73, 'Göztepe': 72, 'Çaykur Rizespor': 70, 'Konyaspor': 69, 'Gaziantep FK': 69, 'Alanyaspor': 69, 'Kasımpaşa': 68 },
+      PT: { 'Sporting CP': 81, 'SL Benfica': 81, 'FC Porto': 81, 'SC Braga': 77, 'Vitória Guimarães SC': 71 },
+      NL: { 'PSV Eindhoven': 80, 'Feyenoord Rotterdam': 79, 'Ajax Amsterdam': 78, 'AZ Alkmaar': 77, 'FC Utrecht': 73, 'Twente Enschede FC': 73 },
+      BE: { 'Club Brugge KV': 78, 'Union Saint-Gilloise': 76, 'RSC Anderlecht': 75, 'KRC Genk': 75, 'KAA Gent': 73 },
+      SC: { 'Celtic FC': 77, 'Rangers FC': 76 }
+    };
+    // LaLiga: Atlético de Madrid veritabanında yoktu, yerinde AD Mérida (alt lig kulübü) vardı
+    const ES = DB.ES;
+    if (ES && ES.tiers && ES.tiers[0]) {
+      const L = ES.tiers[0];
+      const hasAtm = L.clubs.some(r => r[1] === 'Atlético de Madrid');
+      if (!hasAtm) {
+        const idx = L.clubs.findIndex(r => r[0] === 'es_j1_0');
+        const atm = ['es_13', 'Atlético de Madrid', 'ATM', '#c8102e', '#f8fafc', 'stripes', 85, 5, 't:13', '13', 'Diego Simeone', [
+          ['Jan Oblak', 'GK', 33, 85], ['Julián Álvarez', 'ST', 26, 86], ['Antoine Griezmann', 'ST', 35, 82], ['Koke', 'CM', 34, 79],
+          ['Marcos Llorente', 'FB', 31, 81], ['Pablo Barrios', 'CM', 23, 81], ['José María Giménez', 'CB', 31, 80], ['Robin Le Normand', 'CB', 29, 80],
+          ['Giuliano Simeone', 'W', 23, 79], ['Alexander Sørloth', 'ST', 30, 80], ['Johnny Cardoso', 'CDM', 24, 79], ['Matteo Ruggeri', 'FB', 23, 78]
+        ]];
+        if (idx >= 0) {
+          ES.retiredClubs = (ES.retiredClubs || []).concat([L.clubs[idx]]);
+          L.clubs[idx] = atm;
+        } else L.clubs.push(atm);
+      }
+    }
+    // Espanyol'un logo eşlemesi yanlışlıkla Barcelona'nın dosyasına gidiyordu
+    for (const r of (DB.ES?.tiers || []).flatMap(t => t.clubs)) if (r[0] === 'es_714' && /Barcelona\.svg$/.test(r[8])) r[8] = 't:714';
+    for (const [c, map] of Object.entries(S)) {
+      const co = DB[c];
+      if (!co || !co.tiers) continue;
+      for (const t of co.tiers) for (const r of t.clubs) {
+        if (map[r[1]] !== undefined) { r[6] = map[r[1]]; if (map[r[1]] >= 79) r[7] = 5; }
+      }
+    }
+  })(global.KariyerWorldDB);
+
   // Logo URL resolver: fast jsDelivr global CDN -> GitHub Raw / Transfermarkt PNG -> SVG shield
   function resolveClubLogoUrls(logoCode, tmId) {
     const urls = [];

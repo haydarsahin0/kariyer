@@ -990,6 +990,28 @@
     return match.winner;
   }
 
+  // National teams at a tournament: neutral venue, each side's tournament form (f) is drawn once per tournament.
+  // Tuned so the big nations win most tournaments but surprises (Greece 2004, Denmark 1992) still happen.
+  function gaussRand() {
+    let u = 0, v = 0;
+    while (!u) u = Math.random();
+    while (!v) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function simIntlMatch(match, userCode, userBonus = 0) {
+    const fa = (match.a.f ?? match.a.ovr) + (match.a.id === userCode ? userBonus : 0);
+    const fb = (match.b.f ?? match.b.ovr) + (match.b.id === userCode ? userBonus : 0);
+    const d = fa - fb;
+    const sa = poissonSample(clamp(1.25 * Math.exp(d * 0.055), 0.15, 4.5));
+    const sb = poissonSample(clamp(1.25 * Math.exp(-d * 0.055), 0.15, 4.5));
+    match.sa = sa; match.sb = sb; match.penNote = '';
+    if (sa === sb) {
+      match.winner = Math.random() < clamp(0.5 + d * 0.012, 0.3, 0.7) ? match.a : match.b;
+      match.penNote = ' (Pen)';
+    } else match.winner = sa > sb ? match.a : match.b;
+    return match.winner;
+  }
+
   function findUserCupTie(state, rIdx) {
     const club = getCurrentClub(state);
     const eu = state.competitions.europe;
@@ -1033,7 +1055,7 @@
     if (!round || !round.matches.length) return;
     const winners = [];
     for (const m of round.matches) {
-      if (!m.winner) simKnockoutMatch(m, userClubId, userBonus);
+      if (!m.winner) (bracket.intl ? simIntlMatch : simKnockoutMatch)(m, userClubId, userBonus);
       winners.push(m.winner);
     }
     if (roundIdx + 1 < bracket.rounds.length && bracket.rounds[roundIdx + 1].matches.length === 0) {
@@ -2487,17 +2509,7 @@
       OFC: `Okyanusya Uluslar Kupası ${year}`
     };
     const tourneyName = isWorldCup ? `FIFA Dünya Kupası ${year}` : (confNames[userNat.conf] || `Kıta Kupası ${year}`);
-    let pool = isWorldCup
-      ? D.NATIONAL_TEAMS.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 28)
-      : D.NATIONAL_TEAMS.filter(t => t.conf === userNat.conf);
-    if (pool.length < 16) pool = pool.concat(D.NATIONAL_TEAMS.filter(t => !pool.includes(t)));
-
-    let teams16 = shuffle(pool).slice(0, 16);
-    if (!teams16.some(t => t.code === userNat.code)) teams16[0] = userNat;
-
-    const refs = teams16.map(t => ({ id: t.code, name: `${t.flag} ${t.name}`, short: t.code, c1: t.c1, c2: t.c2, style: 'shield', ovr: t.ovr }));
-    const bracket = createKnockoutBracket(tourneyName, shuffle(refs));
-
+    // Call-up first: a star player slightly helps their nation qualify
     let calledUp = false;
     let userBonus = 0;
     if (state.mode === 'player') {
@@ -2505,18 +2517,120 @@
       calledUp = state.player.ovr >= threshold && !state.player.nationalPenalty && state.player.form >= 46;
       if (calledUp) {
         state.player.isNationalRegular = true;
-        userBonus = (state.player.ovr - 73) * 0.25;
+        userBonus = clamp((state.player.ovr - 73) * 0.15, -1, 2.5);
       }
       state.player.nationalPenalty = false;
     }
+
+    // Qualification = strength + a little luck (qualifiers), not a random draw
+    const qScore = t => t.ovr + gaussRand() * 1.6 + (calledUp && t.code === userNat.code ? 1.2 : 0);
+    const ranked = list => list.map(t => ({ t, q: qScore(t) })).sort((x, y) => y.q - x.q).map(x => x.t);
+    const isEuro = !isWorldCup && userNat.conf === 'UEFA';
+    let field;
+    if (isWorldCup) {
+      // 32 nations, 8 groups (UEFA 13 · CONMEBOL 6 · CAF 5 · AFC 5 · CONCACAF 3)
+      const quota = { UEFA: 13, CONMEBOL: 6, CAF: 5, AFC: 5, CONCACAF: 3 };
+      field = [];
+      for (const [conf, n] of Object.entries(quota)) field.push(...ranked(D.NATIONAL_TEAMS.filter(t => t.conf === conf)).slice(0, n));
+    } else if (isEuro) {
+      field = ranked(D.NATIONAL_TEAMS.filter(t => t.conf === 'UEFA')).slice(0, 24); // 24 nations, 6 groups
+    } else {
+      const host = D.NATIONAL_TEAMS.filter(t => t.conf === userNat.conf);
+      field = ranked(host).slice(0, 16);
+      if (field.length < 16) {
+        // Invited guests (as in Copa América / Gold Cup) come from nearby confederations and are mid-level sides,
+        // never stronger than the hosts' median team
+        const GUESTS = { CONMEBOL: ['CONCACAF', 'AFC'], CONCACAF: ['AFC', 'CAF'], CAF: ['AFC', 'UEFA'], AFC: ['OFC', 'CAF'], OFC: ['AFC', 'CAF'] };
+        const hs = host.map(t => t.ovr).sort((x, y) => x - y);
+        const cap = hs.length ? hs[Math.floor((hs.length - 1) / 2)] : 76;
+        const cand = (GUESTS[userNat.conf] || ['UEFA']).flatMap(c => ranked(D.NATIONAL_TEAMS.filter(t => t.conf === c)));
+        const fill = cand.filter(t => t.ovr <= cap).concat(cand.filter(t => t.ovr > cap).sort((x, y) => x.ovr - y.ovr));
+        for (const g of fill) {
+          if (field.length >= 16) break;
+          if (!field.includes(g)) field.push(g);
+        }
+      }
+    }
+    const userQualified = field.some(t => t.code === userNat.code);
+    if (!userQualified) calledUp = false;
+
+    // Tournament form is drawn once per nation: the "golden generation" summer or the one that flops
+    // (invited guests at a continental cup play far from home: small penalty)
+    const isGuest = t => !isWorldCup && t.conf !== userNat.conf;
+    const mkRef = t => ({ id: t.code, name: `${t.flag} ${t.name}`, short: t.code, c1: t.c1, c2: t.c2, style: 'shield', ovr: t.ovr, conf: t.conf, f: t.ovr + gaussRand() * 2.2 - (isGuest(t) ? 2 : 0) });
+    const potsDraw = (list, nGroups) => {
+      const byS = list.slice().sort((x, y) => y.ovr - x.ovr);
+      const groups = Array.from({ length: nGroups }, () => []);
+      for (let pot = 0; pot * nGroups < byS.length; pot++) {
+        shuffle(byS.slice(pot * nGroups, pot * nGroups + nGroups)).forEach((t, i) => groups[i].push(t));
+      }
+      return groups;
+    };
+    const uCode = calledUp ? userNat.code : null;
+    let refs, groupStage = null;
+    if (field.length > 16) {
+      const nG = field.length / 4;
+      const letters = 'ABCDEFGH';
+      const drawn = potsDraw(field.map(mkRef), nG);
+      groupStage = drawn.map((teams, gi) => {
+        const rows = teams.map(t => ({ t, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, tb: Math.random() }));
+        const res = [];
+        for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+          const m = { a: teams[i], b: teams[j] };
+          simIntlMatch(m, uCode, userBonus);
+          if (m.penNote) { m.penNote = ''; m.winner = null; } // group games can end level
+          const A = rows[i], B = rows[j];
+          A.p++; B.p++; A.gf += m.sa; A.ga += m.sb; B.gf += m.sb; B.ga += m.sa;
+          if (m.sa > m.sb) { A.w++; B.l++; A.pts += 3; } else if (m.sb > m.sa) { B.w++; A.l++; B.pts += 3; } else { A.d++; B.d++; A.pts++; B.pts++; }
+          res.push({ a: m.a.id, b: m.b.id, sa: m.sa, sb: m.sb });
+        }
+        rows.sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || y.tb - x.tb);
+        return { name: `${letters[gi]} Grubu`, rows, res };
+      });
+      const W = groupStage.map(g => g.rows[0].t), R = groupStage.map(g => g.rows[1].t);
+      const gOf = id => groupStage.findIndex(g => g.rows.some(r => r.t.id === id));
+      let pairs;
+      if (nG === 8) {
+        // Classic World Cup crossover: A1–B2, C1–D2 … B1–A2, D1–C2 …
+        pairs = [[0, 1], [2, 3], [4, 5], [6, 7], [1, 0], [3, 2], [5, 4], [7, 6]].map(([w, r]) => [W[w], R[r]]);
+      } else {
+        // EURO: 6 winners + 6 runners-up + 4 best third-placed teams
+        const thirds = groupStage.map(g => g.rows[2]).sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || y.tb - x.tb).slice(0, 4).map(r => r.t);
+        const strong = W.slice(0, 6).concat(R.slice(0, 2)), weak = thirds.concat(R.slice(2, 6));
+        for (let tries = 0; tries < 50; tries++) {
+          const wk = shuffle(weak);
+          if (strong.every((s0, i) => gOf(s0.id) !== gOf(wk[i].id))) { pairs = strong.map((s0, i) => [s0, wk[i]]); break; }
+        }
+        if (!pairs) pairs = strong.map((s0, i) => [s0, weak[i]]);
+        // spread group winners over both halves of the bracket
+        pairs = [0, 4, 1, 5, 2, 6, 3, 7].map(i => pairs[i]);
+      }
+      refs = pairs.flat();
+      for (const g of groupStage) for (const r of g.rows) r.t = { id: r.t.id, name: r.t.name, short: r.t.short, c1: r.t.c1, c2: r.t.c2, style: 'shield', ovr: r.t.ovr };
+      groupStage.forEach(g => g.rows.forEach(r => delete r.tb));
+    } else {
+      // 16-team cups: seeded straight knockout so the favourites can't all meet in the first round
+      const SEED_ORDER = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
+      const byS = field.map(mkRef).sort((x, y) => y.ovr - x.ovr);
+      const seededList = [];
+      for (let pot = 0; pot < 4; pot++) seededList.push(...shuffle(byS.slice(pot * 4, pot * 4 + 4)));
+      refs = SEED_ORDER.map(sd => seededList[sd - 1]).filter(Boolean);
+    }
+    const bracket = createKnockoutBracket(tourneyName, refs);
+    bracket.intl = true;
+    if (groupStage) bracket.groups = groupStage;
 
     for (let r = 0; r < 4; r++) advanceBracketRound(bracket, r, calledUp ? userNat.code : null, userBonus);
 
     if (calledUp) {
       let rounds = 0;
       for (const rd of bracket.rounds) if (rd.matches.some(m => m.a.id === userNat.code || m.b.id === userNat.code)) rounds++;
-      const caps = rounds + 2;
-      const goals = state.player.pos === 'ST' ? randInt(1, Math.max(1, rounds + 1)) : (state.player.pos === 'W' || state.player.pos === 'CAM') ? randInt(0, Math.max(1, rounds)) : randInt(0, 1);
+      const games = rounds + (bracket.groups ? 3 : 0);
+      const caps = games + 2; // + 2 warm-up friendlies
+      const goals = state.player.pos === 'ST' ? randInt(0, Math.max(1, Math.ceil(games * 0.6))) : (state.player.pos === 'W' || state.player.pos === 'CAM') ? randInt(0, Math.max(1, Math.ceil(games * 0.35))) : randInt(0, 1);
+      const myStage = rounds === 0 ? 'grup aşamasında elendiniz'
+        : bracket.champion?.id === userNat.code ? 'ŞAMPİYON oldunuz'
+        : ['Son 16\'da elendiniz', 'çeyrek finalde elendiniz', 'yarı finalde elendiniz', 'finalde kaybettiniz'][rounds - 1];
       state.player.careerTotals.intlCaps += caps;
       state.player.careerTotals.intlGoals += goals;
       const won = bracket.champion?.id === userNat.code;
@@ -2526,13 +2640,13 @@
       }
       addFeed(state, {
         title: `${tourneyName} — Milli Takım Raporu!`,
-        body: `${userNat.flag} ${userNat.name} kadrosuna davet edildin! ${caps} maç, ${goals} gol. Şampiyon: ${bracket.champion.name}.${won ? ' TARİHİ ZAFER!' : ''}`,
+        body: `${userNat.flag} ${userNat.name} kadrosuna davet edildin ve ${myStage}. ${caps} maç (2 hazırlık dahil), ${goals} gol. Şampiyon: ${bracket.champion.name}.${won ? ' TARİHİ ZAFER!' : ''}`,
         tone: won ? 'milestone' : 'positive'
       });
     } else {
       addFeed(state, {
         title: `${tourneyName} Tamamlandı`,
-        body: `Turnuvayı ${bracket.champion.name} kazandı.${state.mode === 'player' ? ` (${userNat.name} kadrosuna girmek için daha yüksek OVR ve form gerekiyor.)` : ''}`,
+        body: `Turnuvayı ${bracket.champion.name} kazandı (finalde ${bracket.rounds[3].matches[0] ? [bracket.rounds[3].matches[0].a, bracket.rounds[3].matches[0].b].find(t => t.id !== bracket.champion.id)?.name : '—'} yenildi).${!userQualified ? ` ${userNat.flag} ${userNat.name} elemelerde kalıp turnuvaya katılamadı.` : state.mode === 'player' ? ` (${userNat.name} kadrosuna girmek için daha yüksek OVR ve form gerekiyor.)` : ''}`,
         tone: 'neutral'
       });
     }
@@ -2791,26 +2905,31 @@
   }
 
   // Between seasons clubs develop: rich & successful clubs improve, others regress to their league's level
+  // Between seasons: every club drifts around its OWN stature (b0, its historic level), not the league median,
+  // so the giants stay giants (Bayern, PSG, Galatasaray…) while results, money and luck still move things a little.
+  // The stature itself slowly follows sustained success or decline.
   function applySeasonStrengthDrift(state) {
     for (const cCode of Object.keys(state.world.leagues)) {
       for (const tier of Object.keys(state.world.leagues[cCode])) for (const [gi, grp] of leagueGroups(state.world.leagues[cCode][tier]).entries()) {
         const ids = grp.clubIds;
         const table = getSortedTable(state, cCode, Number(tier), gi).map(r => r.clubId);
-        const strengths = ids.map(id => state.world.clubs[id].s).sort((a, b) => a - b);
-        const median = strengths[Math.floor(strengths.length / 2)] || 60;
-        const drifts = ids.map(id => {
+        const third = ids.length / 3;
+        // luck + results + money move the pecking order (zero-sum within the league, so no inflation)…
+        const other = ids.map(id => {
           const dyn = state.world.clubs[id];
           const pos = table.indexOf(id);
-          const third = ids.length / 3;
-          const result = pos < 0 ? 0 : pos < third ? 0.6 : pos >= ids.length - third ? -0.6 : 0;
-          return rand(-1.2, 1.2) + ((dyn.f || 2) - 2.5) * 0.35 + result + (median - dyn.s) * 0.12;
+          const result = pos < 0 ? 0 : pos < third ? 0.4 : pos >= ids.length - third ? -0.4 : 0;
+          return rand(-1.4, 1.4) + result + ((dyn.f || 2) - 3) * 0.12;
         });
-        // Zero-sum per league: the league's overall level stays stable, only the pecking order moves
-        const mean = drifts.reduce((s, x) => s + x, 0) / Math.max(1, drifts.length);
+        const mean = other.reduce((a, x) => a + x, 0) / Math.max(1, other.length);
         ids.forEach((id, i) => {
           if (state.mode === 'manager' && id === state.clubId) return; // your squad decides your strength
           const dyn = state.world.clubs[id];
-          dyn.s = clamp(Math.round(dyn.s + drifts[i] - mean), 48, 90);
+          if (dyn.b0 === undefined) dyn.b0 = getClubMeta(id).baseStrength ?? dyn.s;
+          // …while every club is pulled back towards its own stature
+          const drift = (dyn.b0 - dyn.s) * 0.35 + other[i] - mean;
+          dyn.s = clamp(Math.round(dyn.s + drift), 48, 92);
+          dyn.b0 = clamp(dyn.b0 + (dyn.s - dyn.b0) * 0.1, 45, 92);
         });
       }
     }
@@ -2862,11 +2981,11 @@
     dyn.t = newTier;
     dyn.ln = newLeagueName;
     if (promoted) {
-      dyn.s = clamp(dyn.s + 2, 54, 90);
+      dyn.s = clamp(dyn.s + 1, 54, 92);
       dyn.f = clamp(dyn.f + 1, 1, 5);
       if (clubId === state.clubId && state.mode === 'player') state.player.justPromotedOrJumped = true;
     } else {
-      dyn.s = clamp(dyn.s - 2, 52, 90);
+      dyn.s = clamp(dyn.s - 1, 52, 92);
     }
   }
 
@@ -3060,6 +3179,23 @@
     return out;
   }
 
+  // Does this club actually need a player like you in your position? (their real squad: starters vs. you)
+  const POS_SLOTS = { GK: 1, FB: 2, CB: 2, CDM: 1, CM: 1, CAM: 1, W: 2, ST: 1 };
+  function clubPositionNeed(state, clubId, pos, ovr, age) {
+    const posName = (D.POSITIONS[pos]?.name || pos).toLocaleLowerCase('tr-TR');
+    const pool = getMatchPool(state, clubId).filter(x => x.pos === pos).sort((a, b) => b.ovr - a.ovr);
+    const slots = POS_SLOTS[pos] || 1;
+    const starters = pool.slice(0, slots);
+    if (starters.length < slots) return { level: 2.6, note: `${posName} mevkiinde kadroları eksik` };
+    const weakest = starters[starters.length - 1];
+    const better = pool.filter(x => x.ovr > ovr).length;
+    if (ovr >= weakest.ovr + 2) return { level: 2.3, note: `${posName} mevkiinde ilk 11'leri senden zayıf (${weakest.name}, ${weakest.ovr})` };
+    if (ovr >= weakest.ovr - 1) return { level: 1.3, note: `${posName} mevkiinde ilk 11 için ${weakest.name} ile yarışacaksın` };
+    if (age <= 21 && better <= slots + 1) return { level: 0.6, note: 'Geleceğe yatırım: seni yedekten geliştirmek istiyorlar' };
+    if (better <= slots) return { level: 0.45, note: `${posName} mevkiine rotasyon oyuncusu arıyorlar` };
+    return { level: 0, note: '' }; // they already have enough better players there
+  }
+
   function scorePlayerSuitor(state, id, ctx) {
     const { p, curClub, vis, agent, minutesShare, avg } = ctx;
     const dyn = state.world.clubs[id];
@@ -3110,15 +3246,20 @@
       note = rich && tgtCoeff < curCoeff ? 'Çok yüksek maaşla seni ikna etmeye çalışıyorlar' : 'Yurt dışı scout ağı seni listeye aldı';
     }
 
-    // 4. Weight: same country & logical step-ups are far more likely
-    let w = 1;
+    // 4. Squad need: no need at your position = no offer
+    const need = clubPositionNeed(state, id, p.pos, p.ovr, p.age);
+    if (need.level <= 0) return null;
+
+    // 5. Weight: same country & logical step-ups are far more likely
+    let w = need.level;
     w *= sameCountry ? 4 : homeComing ? 1.6 : 0.7 * agent.reach * clamp(vis, 0.4, 1.8);
     const ideal = p.ovr + 2;
     w *= Math.exp(-Math.pow(tgtS - ideal, 2) / 30);
     if (!stepDown && tgtS > curClub.strength) w *= 1.4;
     if (stepDown) w *= 0.5;
     w *= 0.7 + (dyn.f || 2) * 0.15; // richer clubs buy more
-    return { id, w, note, stepDown, sameCountry };
+    if (p.age >= 32 && !stepDown) w *= 0.5; // veterans rarely get step-ups
+    return { id, w, note, needNote: need.note, stepDown, sameCountry };
   }
 
   function generateTransferOffers(state, windowType) {
@@ -3148,20 +3289,21 @@
       const scored = allIds.map(id => scorePlayerSuitor(state, id, ctx)).filter(Boolean);
 
       // How many clubs actually bid depends on the season you had
-      let interest = (windowType === 'summer' ? 2 : 0.8)
-        + (ctx.avg - 6.9) * 2.2
-        + (p.form - 60) / 25
-        + (ctx.vis - 0.6) * 1.2
-        + (p.transferDemand ? 1 : 0) + (p.wantsLoan ? 1 : 0)
-        + (ctx.minutesShare < 0.4 ? 0.6 : 0);
+      // Fewer, more meaningful bids: an average season brings ~1 summer offer, winter offers need a reason
+      let interest = (windowType === 'summer' ? 0.3 : -1.2)
+        + (ctx.avg - 7.0) * 2.0
+        + (clamp(p.form, 40, 84) - 60) / 40
+        + (ctx.vis - 0.6) * 0.8
+        + (p.transferDemand ? 0.8 : 0) + (p.wantsLoan ? 0.8 : 0)
+        + (ctx.minutesShare < 0.4 ? 0.5 : 0);
       if (p.injuryWeeksLeft >= 6) interest -= 1.5;
-      const targetCount = clamp(Math.round(interest + rand(-0.6, 0.6)), 0, 5);
+      const targetCount = clamp(Math.round(interest + rand(-0.5, 0.5)), 0, windowType === 'summer' ? 3 : 1);
 
       for (const pickd of weightedSample(scored, targetCount)) {
         const target = getClub(state, pickd.id);
         const isLoan = !onLoan && (p.age <= 22 || p.wantsLoan) && pickd.stepDown && (ctx.minutesShare < 0.6 || p.wantsLoan || Math.random() < 0.3);
         const offer = buildPlayerOffer(state, target, false, isLoan);
-        offer.interestNote = isLoan ? 'Gelişimin için düzenli süre vermek istiyorlar (kiralık)' : pickd.note;
+        offer.interestNote = isLoan ? `Gelişimin için düzenli süre vermek istiyorlar (kiralık). ${pickd.needNote}` : `${pickd.note}. ${pickd.needNote.charAt(0).toLocaleUpperCase('tr-TR') + pickd.needNote.slice(1)}.`;
         offers.push(offer);
       }
     } else {
@@ -3189,7 +3331,12 @@
         if (state.sacked) w *= dyn.s <= curClub.strength ? 1.5 : 0.6; // sacked coaches step down
         cands.push({ id, w });
       }
-      const count = state.sacked ? 4 : (windowType === 'summer' ? 3 : 1);
+      const rankNow = getUserLeagueRank(state);
+      const groupN = getClubGroupIds(state, state.clubId).length || 18;
+      const goodSeason = rankNow <= Math.ceil(groupN / 3) || m.rating >= 70;
+      const count = state.sacked ? 3
+        : windowType === 'summer' ? (goodSeason ? 2 : (Math.random() < 0.5 ? 1 : 0))
+        : (goodSeason && Math.random() < 0.3 ? 1 : 0);
       for (const c of weightedSample(cands, count)) {
         const target = getClub(state, c.id);
         offers.push({

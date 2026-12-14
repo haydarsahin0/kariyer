@@ -65,6 +65,29 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
 - **Spoiler'sız canlı maç:** "Maça çık" dediğinde puan tablosu, haberler, üst bant ve bildirimler maç bitene kadar eski halinde kalır. Maç sonu düdüğünde (ya da canlı maç penceresini kapattığında) güncellenir.
 - Eski kayıtlarda krallık yarışı güncellemeden sonraki ilk lig maçından itibaren tutulmaya başlar.
 
+## V6.2 — Gerçekçi Milli Takım Turnuvaları
+
+- **Eleme mantığı:** Turnuvaya katılan takımlar artık rastgele seçilmiyor. Güce göre ve biraz da şans payıyla (elemeler) belirleniyor. Fransa ya da İspanya'nın EURO'yu kaçırması nadir. Zayıf takımların (ör. Azerbaycan) katılması da öyle. Milli takımın elemelerde kalırsa bunu haberlerde görürsün.
+- **Gerçek formatlar:** EURO 24 takım (6 grup, ilk 2 + en iyi 4 üçüncü Son 16'ya kalır). Dünya Kupası 32 takım (8 grup, A1–B2 çaprazlamalı Son 16; kıta kontenjanları UEFA 13, CONMEBOL 6, CAF 5, AFC 5, CONCACAF 3). Copa América, Gold Cup, Afrika ve Asya kupaları 16 takımlı, torbalı (seri başı) eleme usulüyle oynanır. Davetli takımlar komşu konfederasyonların orta seviye ekipleridir ve deplasmanda oynadıkları için biraz zayıflar.
+- **Güç farkı gerçekten önemli:** Turnuva maçları tarafsız sahada oynanır. Takımlar arası kalite farkı daha belirleyici. Her ülkenin o yaz "iyi ya da kötü turnuva geçirme" formu var, bu yüzden sürprizler hâlâ olabilir. Binlerce simülasyonda EURO'yu büyük 6 takım (İspanya, Fransa, İngiltere, Almanya, Portekiz, Hollanda) yaklaşık %75 ihtimalle kazanıyor. Türkiye %2–3, Romanya ve Slovenya binde 1 civarında.
+- Milli Takım sekmesinde turnuva özeti (şampiyon, finalist, senin ülkenin nerede elendiği), eleme ağacı ve grup tabloları görünür. Kadrodaysan caps sayın grup maçları dahil hesaplanır.
+
+## V6.3 — Gerçekçi Lig Hiyerarşisi
+
+- **2025/26 güç sıralaması:** Veritabanındaki kulüp güçleri kaba basamaklardaydı (ör. Premier Lig'de Arsenal, City, Liverpool, Chelsea ve Tottenham aynı güçteydi). 10 büyük Avrupa liginin (İngiltere, İspanya, Almanya, İtalya, Fransa, Türkiye, Portekiz, Hollanda, Belçika, İskoçya) üst sıraları kadro değeri ve son sezon performanslarına göre yeniden ayarlandı.
+- **LaLiga düzeltmesi:** Atlético de Madrid veritabanında yoktu, yerinde AD Mérida vardı. Atlético kadrosuyla eklendi. Espanyol'un logosu Barcelona'nınkiyle karışmıştı, düzeltildi.
+- **Sezonlar arası gelişim:** Önceden her kulüp her yaz lig ortalamasına doğru çekiliyordu. Bu yüzden büyük kulüpler zamanla sıradanlaşıyor, yeni çıkan takımlar şampiyon olabiliyordu. Artık her kulüp kendi tarihsel seviyesi etrafında dalgalanıyor. Sonuçlar, para ve şans sıralamayı yine oynatıyor ama ligin genel seviyesi şişmiyor. Kulübün tarihsel seviyesi de uzun süren başarı ya da düşüşle yavaşça değişiyor.
+- **Sonuç (10 sezon × 3 kariyer simülasyonu):** Bundesliga'yı Bayern 30'da 28 kez, Ligue 1'i PSG 30'da 26 kez kazanıyor. LaLiga Real Madrid–Barcelona arasında, arada Atlético ve Athletic. Premier Lig büyük kulüpler arasında dağılıyor, Serie A'yı Inter, Napoli, Juventus ve Milan paylaşıyor. Süper Lig'i Galatasaray, Fenerbahçe, Beşiktaş ve Trabzonspor kazanıyor, nadiren de sürpriz bir takım.
+- Eski kayıtlarda kulüpler yeni güç seviyelerine birkaç sezon içinde yaklaşır. Atlético'nun LaLiga'ya girmesi yeni kariyerlerde geçerli.
+
+## V6.4 — Soru Yok, İhtiyaca Göre Transfer Teklifi
+
+- **Sorular varsayılan olarak kapalı:** Hoca, başkan, kaptan ve menajer artık sana soru sormuyor. Konuşmalar Kulüp İçi sekmesine bilgi olarak düşer ve en makul cevap otomatik verilir ("(otomatik)" etiketiyle). Cevapsız bırakma cezası yok. Maç günü pop-up'ı, bildirim ve hızlı simülasyonda durma da yok.
+- **İstersen aç:** Menü (☰) → "Kulüp içi sorular" düğmesiyle soruları tekrar açabilirsin.
+- **İhtiyaca göre teklif:** Bir kulüp ancak senin mevkinde gerçekten ihtiyacı varsa teklif yapar. Bu ihtiyaç, mevkide oyuncusu eksik olması, oradaki en zayıf as oyuncusunun senden belirgin şekilde kötü olması, as oyuncusuyla rekabet edebilecek seviyede olman ya da genç yatırımı olarak değerlendirilmen olabilir. Teklif notunda kulübün seni neden istediği yazar.
+- **Daha az teklif:** Teklif sayısı sezon performansına, forma, görünürlüğüne ve süre durumuna bağlı. Ortalama bir sezondan sonra yazın ~0.7 teklif gelir, iyi bir sezondan sonra ~1.4–1.8, çok iyi bir sezondan sonra ~2.2 (en fazla 3). Kış döneminde teklif nadir (ortalama 0.15, en fazla 1). 32 yaş üstü oyuncuya üst seviyeden teklif daha az gelir. Teknik direktörlük teklifleri de azaltıldı.
+- Eski kayıtlarda bekleyen sorular otomatik olarak sonuçlanır.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti
