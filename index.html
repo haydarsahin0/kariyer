@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KARİYER 27 — Futbolcu & Teknik Direktör Simülasyonu</title>
+  <meta name="description" content="Sıfır backend, %100 tarayıcıda çalışan gerçekçi metin ve karar tabanlı futbolcu ve teknik direktör kariyer simülasyonu." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3L42 10V23C42 34.2 34.4 42.1 24 45C13.6 42.1 6 34.2 6 23V10L24 3Z' fill='%2313221c' stroke='%2310b981' stroke-width='3'/%3E%3Ccircle cx='24' cy='22' r='6' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- START / LAUNCHER SCREEN -->
+    <section id="screen-start" class="screen active">
+      <div class="start-shell">
+        <header class="start-hero">
+          <div class="brand-lockup">
+            <div class="brand-emblem" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="44" height="44">
+                <path d="M24 3L42 10V23C42 34.2 34.4 42.1 24 45C13.6 42.1 6 34.2 6 23V10L24 3Z" fill="#13221c" stroke="#10b981" stroke-width="2.2"/>
+                <path d="M24 8L37 13.2V22.8C37 31.1 31.3 37.3 24 39.8C16.7 37.3 11 31.1 11 22.8V13.2L24 8Z" fill="#0d1714"/>
+                <path d="M24 13L31 19.5L28.5 29H19.5L17 19.5L24 13Z" fill="none" stroke="#10b981" stroke-width="1.8"/>
+                <circle cx="24" cy="22" r="2.6" fill="#f59e0b"/>
+              </svg>
+            </div>
+            <div>
+              <p class="eyebrow">2026/27 SEZONU · METİN &amp; KARAR SİMÜLASYONU</p>
+              <h1>KARİYER 27</h1>
+            </div>
+          </div>
+          <p class="hero-subtitle">
+            Her kariyer farklı, hiçbir yükseliş garanti değil. Alt lig çamurundan Avrupa gecelerine, futbolculuktan kulübeye uzanan gerçekçi futbol simülasyonu.
+          </p>
+        </header>
+
+        <div class="start-grid">
+          <!-- Left: Create New Career -->
+          <div class="panel creation-panel">
+            <div class="panel-header">
+              <h2>Yeni Kariyer Başlat</h2>
+              <div class="mode-switch" role="tablist" aria-label="Kariyer Modu">
+                <button type="button" class="mode-btn active" data-mode="player" id="btn-mode-player">Futbolcu Kariyeri</button>
+                <button type="button" class="mode-btn" data-mode="manager" id="btn-mode-manager">Teknik Direktör</button>
+              </div>
+            </div>
+
+            <form id="career-form" class="creation-form">
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="input-name">Ad Soyad</label>
+                  <div class="input-with-btn">
+                    <input type="text" id="input-name" placeholder="Örn: Kerem Yıldız" maxlength="32" required />
+                    <button type="button" class="btn-ghost btn-sm" id="btn-random-name" title="Rastgele İsim">Rastgele</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="input-nationality">Uyruk</label>
+                  <select id="input-nationality"></select>
+                </div>
+              </div>
+
+              <div class="form-row two-col" id="player-only-fields">
+                <div class="field">
+                  <label for="input-position">Mevki</label>
+                  <select id="input-position">
+                    <option value="GK">Kaleci (KL)</option>
+                    <option value="CB">Stoper (STP)</option>
+                    <option value="FB">Bek (BEK)</option>
+                    <option value="CDM">6 Numara (Ön Libero)</option>
+                    <option value="CM">8 Numara (Merkez Orta Saha)</option>
+                    <option value="CAM" selected>10 Numara (On Numara)</option>
+                    <option value="W">Kanat (KNT)</option>
+                    <option value="ST">Santrafor (SF)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="input-age">Başlangıç Yaşı</label>
+                  <select id="input-age">
+                    <option value="17">17 Yaş (Altyapı Çıkışlı)</option>
+                    <option value="18" selected>18 Yaş (Genç Profesyonel)</option>
+                    <option value="19">19 Yaş (Fiziksel Hazır)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row two-col hidden" id="manager-only-fields">
+                <div class="field">
+                  <label for="input-manager-bg">Teknik Direktör Geçmişi</label>
+                  <select id="input-manager-bg">
+                    <option value="academy">Altyapı Antrenörü (UEFA B · Düşük Ün)</option>
+                    <option value="pro_ex">Eski Lig Futbolcusu (UEFA A · Orta Ün)</option>
+                    <option value="tactician">Video Analist &amp; Taktisyen (UEFA B · Taktik +6)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="input-manager-age">Başlangıç Yaşı</label>
+                  <select id="input-manager-age">
+                    <option value="32">32 Yaş (Genç Hoca)</option>
+                    <option value="36" selected>36 Yaş (Dengeli)</option>
+                    <option value="42">42 Yaş (Tecrübeli)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="input-start-mode">Başlangıç Kulübü</label>
+                  <select id="input-start-mode">
+                    <option value="random" selected>Rastgele Ülke &amp; Alt Lig (Önerilen)</option>
+                    <option value="choose">Ülke ve Kulüp Seç</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="input-slot">Kayıt Slotu</label>
+                  <select id="input-slot">
+                    <option value="0">Slot 1</option>
+                    <option value="1">Slot 2</option>
+                    <option value="2">Slot 3</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="club-picker-row" class="form-row two-col hidden">
+                <div class="field">
+                  <label for="input-country">Başlangıç Ülkesi</label>
+                  <select id="input-country"></select>
+                </div>
+                <div class="field">
+                  <label for="input-club">Alt Lig Kulübü</label>
+                  <select id="input-club"></select>
+                </div>
+              </div>
+
+              <div class="realism-note">
+                <span class="dot-indicator"></span>
+                <span><strong>Gerçekçilik Motoru:</strong> Gizli potansiyel tavanı, dinamik sakatlık riski, kulüp finans krizleri, hoca değişiklikleri ve 6 ülke · 18 lig hiyerarşisi her kayıtta yeniden örülür.</span>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn-primary btn-lg" id="btn-start-career">Kariyere Başla</button>
+                <button type="button" class="btn-secondary" id="btn-quick-random">Tamamen Rastgele Başlat</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Right: Save Slots & Import -->
+          <div class="panel slots-panel">
+            <div class="panel-header">
+              <h2>Kayıtlı Kariyerler</h2>
+              <label class="btn-ghost btn-sm file-upload-btn" for="import-json-start">
+                JSON İçe Aktar
+                <input type="file" id="import-json-start" accept=".json,application/json" hidden />
+              </label>
+            </div>
+            <div id="start-slots-list" class="slots-list"></div>
+            <div class="feature-summary">
+              <div class="feature-item">
+                <strong>6 Ülke · 18 Lig</strong>
+                <span>Türkiye, İngiltere, Almanya, İtalya, İspanya, Fransa — terfi, play-out ve düşme.</span>
+              </div>
+              <div class="feature-item">
+                <strong>Avrupa &amp; Milli Takım</strong>
+                <span>Şampiyonlar Ligi, Avrupa Ligi, Konferans Ligi, EURO ve Dünya Kupası ağaçları.</span>
+              </div>
+              <div class="feature-item">
+                <strong>Pazarlık &amp; Kulübe</strong>
+                <span>Sözleşme pazarlığı, fiyat yoklaması, 50+1 kuralı ve futbolculuktan hocalığa geçiş.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN GAME SCREEN -->
+    <section id="screen-game" class="screen">
+      <!-- TOP BROADCAST BAR -->
+      <header class="topbar" id="topbar">
+        <div class="topbar-left">
+          <div id="topbar-crest" class="topbar-crest"></div>
+          <div class="topbar-identity">
+            <div class="topbar-name-row">
+              <span id="tb-name" class="tb-name">—</span>
+              <span id="tb-role-badge" class="badge badge-role">OYUNCU</span>
+              <span id="tb-age" class="tb-muted">18 yaş</span>
+            </div>
+            <div class="topbar-club-row">
+              <span id="tb-club">—</span>
+              <span class="sep">·</span>
+              <span id="tb-league" class="tb-muted">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-metrics">
+          <div class="metric-pill highlight-metric">
+            <span class="metric-label" id="tb-ovr-label">OVR</span>
+            <span class="metric-value" id="tb-ovr">60</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">Yıllık Net</span>
+            <span class="metric-value" id="tb-salary">€0</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">Servet</span>
+            <span class="metric-value" id="tb-wealth">€0</span>
+          </div>
+          <div class="metric-pill hide-sm">
+            <span class="metric-label">Diller</span>
+            <span class="metric-value metric-langs" id="tb-langs">—</span>
+          </div>
+          <div class="metric-pill hide-md">
+            <span class="metric-label">Lisans</span>
+            <span class="metric-value" id="tb-license">Yok</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="date-block">
+            <span class="date-season" id="tb-season">2026/27</span>
+            <span class="date-phase" id="tb-date">Temmuz 2026</span>
+          </div>
+          <button type="button" class="btn-icon" id="btn-open-menu" title="Kayıt &amp; Ayarlar">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- PRIMARY NAVIGATION TABS -->
+      <nav class="main-nav" role="tablist" aria-label="Oyun Sekmeleri">
+        <button type="button" class="nav-tab active" data-tab="story" id="tab-btn-story">
+          <span class="tab-label">Hikaye &amp; Karar</span>
+          <span class="tab-badge hidden" id="badge-story">!</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="leagues" id="tab-btn-leagues">
+          <span class="tab-label">Lig &amp; Kupalar</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="profile" id="tab-btn-profile">
+          <span class="tab-label">Profil &amp; İstatistik</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="life" id="tab-btn-life">
+          <span class="tab-label">Finans &amp; Hayat</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="squad" id="tab-btn-squad">
+          <span class="tab-label" id="tab-squad-label">Kadro &amp; Transfer</span>
+          <span class="tab-badge hidden" id="badge-squad">0</span>
+        </button>
+      </nav>
+
+      <!-- MAIN WORKSPACE -->
+      <main class="workspace">
+        <!-- TAB 1: STORY & DECISIONS -->
+        <section id="panel-story" class="tab-panel active">
+          <div class="story-layout">
+            <div class="story-main">
+              <!-- Active Decision / Event / Phase Card -->
+              <div id="active-decision-container"></div>
+              <!-- Timeline Feed -->
+              <div class="panel feed-panel">
+                <div class="panel-header">
+                  <h3>Kariyer Akışı &amp; Raporlar</h3>
+                  <span class="panel-meta" id="feed-count">0 kayıt</span>
+                </div>
+                <div id="story-feed" class="story-feed"></div>
+              </div>
+            </div>
+
+            <!-- Live Side Snapshot -->
+            <aside class="story-sidebar">
+              <div class="panel status-card">
+                <div class="panel-header">
+                  <h3>Anlık Durum</h3>
+                  <span id="side-phase-tag" class="pill-subtle">Hazırlık</span>
+                </div>
+                <div id="side-status-body" class="side-status-body"></div>
+              </div>
+
+              <div class="panel mini-table-card">
+                <div class="panel-header">
+                  <h3 id="mini-league-title">Lig Özeti</h3>
+                  <button type="button" class="btn-link" id="btn-jump-league">Tam Tablo</button>
+                </div>
+                <div id="mini-standings"></div>
+              </div>
+
+              <div class="panel quick-offers-card" id="side-offers-card">
+                <div class="panel-header">
+                  <h3>Transfer &amp; Gündem</h3>
+                  <span id="side-offers-count" class="pill-subtle">0</span>
+                </div>
+                <div id="side-offers-body"></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- TAB 2: LEAGUES & CUPS -->
+        <section id="panel-leagues" class="tab-panel">
+          <div class="subtab-bar">
+            <div class="subtabs" id="league-subtabs">
+              <button type="button" class="subtab active" data-sub="standings">Lig Puan Durumu</button>
+              <button type="button" class="subtab" data-sub="cup">Ulusal Kupa</button>
+              <button type="button" class="subtab" data-sub="europe">Avrupa Kupaları</button>
+              <button type="button" class="subtab" data-sub="intl">Milli Takım</button>
+            </div>
+            <div class="league-selectors" id="league-selectors">
+              <select id="sel-view-country" aria-label="Ülke Seç"></select>
+              <select id="sel-view-tier" aria-label="Lig Kademesi Seç"></select>
+            </div>
+          </div>
+          <div id="leagues-content"></div>
+        </section>
+
+        <!-- TAB 3: PROFILE & STATS -->
+        <section id="panel-profile" class="tab-panel">
+          <div id="profile-content"></div>
+        </section>
+
+        <!-- TAB 4: FINANCE, INVESTMENTS & LIFE -->
+        <section id="panel-life" class="tab-panel">
+          <div id="life-content"></div>
+        </section>
+
+        <!-- TAB 5: SQUAD & TRANSFER (Player Competition / Manager Hub) -->
+        <section id="panel-squad" class="tab-panel">
+          <div id="squad-content"></div>
+        </section>
+      </main>
+    </section>
+  </div>
+
+  <!-- MODAL OVERLAY (Negotiation, Save Menu, Club Details, Confirmations) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box" id="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">Başlık</h3>
+        <button type="button" class="btn-icon" id="btn-modal-close" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="engine.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>
