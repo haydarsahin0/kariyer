@@ -80,6 +80,30 @@
       .replace(/"/g, '&quot;');
   }
 
+  // Small football glyphs drawn in CSS (cards, ball, subs) instead of emoji
+  const IC = {
+    goal: '<i class="ic ic-ball" title="Gol"></i>',
+    assist: '<i class="ic ic-ast" title="Asist">A</i>',
+    yellow: '<i class="ic ic-card y" title="Sarı kart"></i>',
+    red: '<i class="ic ic-card r" title="Kırmızı kart"></i>',
+    sub: '<i class="ic ic-sub" title="Değişiklik"></i>',
+    inj: '<i class="ic ic-inj" title="Sakatlık"></i>',
+    up: '<i class="ic ic-up"></i>',
+    down: '<i class="ic ic-down"></i>',
+    whistle: '<i class="ic ic-dot"></i>',
+    chance: '<i class="ic ic-chance"></i>'
+  };
+  function eventIcon(e) {
+    switch (e.type) {
+      case 'goal': return IC.goal;
+      case 'yellow': return IC.yellow;
+      case 'red': return IC.red;
+      case 'sub': return IC.sub;
+      case 'injury': return IC.inj;
+      default: return IC.chance;
+    }
+  }
+
   function renderFormDots(form5) {
     if (!form5 || !form5.length) return '<span class="tb-muted" style="font-size:11px;">Henüz maç yok</span>';
     return `<span class="form-dots">${form5.map(r => `<span class="f-dot ${r}">${r}</span>`).join('')}</span>`;
@@ -147,7 +171,7 @@
     // 23 Playable League Countries grouped by Continent!
     ctrySel.innerHTML = buildContinentOptgroups(
       Object.values(D.COUNTRIES),
-      c => `${D.BIRTH_NATIONS[c.code]?.flag || '🌐'} ${c.name} (${c.tiers.length} Lig)`,
+      c => `${D.BIRTH_NATIONS[c.code]?.flag || ''} ${c.name} (${c.tiers.length} Lig)`,
       'TR'
     );
 
@@ -366,6 +390,12 @@
 
   function renderNavBadges() {
     document.getElementById('badge-story').classList.toggle('hidden', !STATE.activeEvent);
+    const tb = document.getElementById('badge-talks');
+    if (tb && window.KariyerTalks) {
+      const n = window.KariyerTalks.pendingCount(STATE);
+      tb.textContent = n;
+      tb.classList.toggle('hidden', n === 0);
+    }
     const squadBadge = document.getElementById('badge-squad');
     const offerCount = STATE.offers.filter(o => !o.walkedAway).length + (STATE.mode === 'manager' ? STATE.manager.pendingBids.length : 0);
     squadBadge.textContent = offerCount;
@@ -381,7 +411,150 @@
     else if (tab === 'profile') renderProfileTab();
     else if (tab === 'life') renderLifeTab();
     else if (tab === 'squad') renderSquadTab();
+    else if (tab === 'talks') renderTalksTab();
   }
+
+  /* -------------------- TAB: KULÜP İÇİ (coach, board, captain, agent) -------------------- */
+  let TALK_CONTACT = null;
+  const TALK_WHO = { coach: 'Hoca', board: 'Yönetim', captain: 'Kaptan', agent: 'Menajer', assistant: 'Yardımcı' };
+  function initialsOf(name) {
+    return String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toLocaleUpperCase('tr-TR');
+  }
+  function deltaChips(list) {
+    return list && list.length ? `<div class="feed-deltas">${list.map(d => `<span class="delta-chip ${d.type}">${escapeHtml(d.label)}</span>`).join('')}</div>` : '';
+  }
+  function renderTargetsBlock(tg) {
+    const rows = [];
+    if (tg.personal) {
+      const t = tg.personal;
+      const val = t.type === 'avg' ? t.cur.toFixed(2) : `${t.cur}/${t.goal}`;
+      rows.push(`<div class="target-row ${t.done ? 'done' : ''}"><div class="target-top"><span>Kişisel hedef</span><strong>${val}</strong></div><div class="target-label">${escapeHtml(t.label)}</div><div class="target-bar"><span style="width:${Math.round(t.pct * 100)}%"></span></div></div>`);
+    }
+    if (tg.club) {
+      rows.push(`<div class="target-row ${tg.club.onTrack ? 'done' : 'behind'}"><div class="target-top"><span>Kulüp hedefi</span><strong>${tg.club.rank}. sıra</strong></div><div class="target-label">${escapeHtml(tg.club.label)} · ${tg.club.onTrack ? 'hedefte' : 'gerisinde'}</div></div>`);
+    }
+    if (tg.promise) rows.push(`<div class="target-row"><div class="target-top"><span>Prim sözü</span></div><div class="target-label">${escapeHtml(tg.promise.label)}</div></div>`);
+    if (!rows.length) rows.push('<div class="target-empty">Sezon hedefleri sezon başında hoca ve yönetimle konuşulunca burada görünür.</div>');
+    return `<div class="panel targets-card"><div class="panel-header"><h3>Sezon hedefleri</h3></div><div class="targets-body">${rows.join('')}</div></div>`;
+  }
+  function renderTalkMessage(m, contact) {
+    const who = escapeHtml(contact ? contact.name : TALK_WHO[m.from] || '');
+    if (m.mine) {
+      return `<article class="msg mine">
+        <div class="msg-meta">${escapeHtml(m.date || '')}</div>
+        <div class="msg-q"><span class="msg-who">Sen</span>${escapeHtml(m.text)}</div>
+        <div class="msg-reply"><span class="msg-who">${who}</span>${escapeHtml(m.reply || '')}</div>
+        ${deltaChips(m.deltas)}
+      </article>`;
+    }
+    const pending = !m.resolved && m.choices && m.choices.length;
+    const chosen = m.answerIdx !== undefined && m.answerIdx !== null && m.choices ? m.choices[m.answerIdx] : null;
+    return `<article class="msg ${pending ? 'pending' : ''}" data-msg="${m.id}">
+      <div class="msg-meta">${escapeHtml(m.date || '')}${pending ? ' · <span class="msg-flag">Cevap bekliyor</span>' : ''}</div>
+      <h4 class="msg-title">${escapeHtml(m.title)}</h4>
+      <p class="msg-text"><span class="msg-who">${who}</span>${escapeHtml(m.text)}</p>
+      ${deltaChips(m.preDeltas)}
+      ${pending ? `<div class="msg-choices">${m.choices.map((c, i) => `<button type="button" class="choice-line" data-answer="${m.id}" data-idx="${i}"><span class="choice-l">${escapeHtml(c.label)}</span>${c.hint ? `<span class="choice-h">${escapeHtml(c.hint)}</span>` : ''}</button>`).join('')}</div><div class="msg-expire">Cevap vermezsen birkaç hafta içinde konu kapanır.</div>`
+        : `${chosen ? `<div class="msg-q"><span class="msg-who">Sen</span>${escapeHtml(chosen.label)}${m.expired ? ' <em>(cevapsız kaldı)</em>' : ''}</div>` : ''}
+           ${m.reply ? `<div class="msg-reply"><span class="msg-who">${who}</span>${escapeHtml(m.reply)}</div>` : ''}
+           ${deltaChips(m.deltas)}`}
+    </article>`;
+  }
+  function renderTalksTab() {
+    const root = document.getElementById('talks-content');
+    const K = window.KariyerTalks;
+    if (!root) return;
+    if (!K) { root.innerHTML = '<div class="panel"><div class="empty-state">Kulüp içi modülü yüklenemedi.</div></div>'; return; }
+    K.ensure(STATE);
+    const contacts = K.getContacts(STATE);
+    if (!TALK_CONTACT || !contacts.some(c => c.id === TALK_CONTACT)) TALK_CONTACT = (contacts.find(c => c.pending) || contacts[0]).id;
+    const cur = contacts.find(c => c.id === TALK_CONTACT);
+    K.markRead(STATE, TALK_CONTACT);
+    const msgs = STATE.inbox.filter(m => m.from === TALK_CONTACT);
+    msgs.sort((a, b) => ((!b.resolved && b.choices) ? 1 : 0) - ((!a.resolved && a.choices) ? 1 : 0));
+    const topics = K.topicsFor(STATE, TALK_CONTACT);
+    root.innerHTML = `
+      <div class="talks-layout">
+        <aside class="talks-side">
+          <div class="panel contacts-card">
+            <div class="panel-header"><h3>Kulüp içi</h3><span class="panel-meta">${escapeHtml(E.getDateLabel(STATE))}</span></div>
+            <div class="contact-list">
+              ${contacts.map(c => `
+                <button type="button" class="contact ${c.id === TALK_CONTACT ? 'active' : ''}" data-contact="${c.id}">
+                  <span class="contact-av av-${c.id}">${escapeHtml(initialsOf(c.name))}</span>
+                  <span class="contact-main">
+                    <span class="contact-name">${escapeHtml(c.name)}</span>
+                    <span class="contact-role">${escapeHtml(c.role)}</span>
+                    ${c.rel !== null && c.rel !== undefined ? `<span class="rel-line"><span class="rel-bar"><span style="width:${Math.round(c.rel)}%"></span></span><span class="rel-text">${escapeHtml(c.relText)}</span></span>` : ''}
+                  </span>
+                  ${c.pending ? `<span class="contact-badge">${c.pending}</span>` : ''}
+                </button>`).join('')}
+            </div>
+          </div>
+          ${renderTargetsBlock(K.getTargets(STATE))}
+        </aside>
+        <section class="panel talks-thread">
+          <div class="thread-head">
+            <span class="contact-av lg av-${cur.id}">${escapeHtml(initialsOf(cur.name))}</span>
+            <div class="thread-id">
+              <div class="thread-name">${escapeHtml(cur.name)}</div>
+              <div class="thread-role">${escapeHtml(cur.role)}${cur.rel !== null && cur.rel !== undefined ? ` · ${escapeHtml(cur.relName)}: <strong>${Math.round(cur.rel)}</strong> (${escapeHtml(cur.relText)})` : ''}</div>
+            </div>
+          </div>
+          <div class="topic-row">
+            <span class="topic-label">Konu aç</span>
+            ${topics.map(t => `<button type="button" class="topic-btn" data-topic="${t.id}" ${t.available ? '' : 'disabled'} title="${t.available ? '' : `${t.cooldownLeft} hafta sonra tekrar konuşabilirsin`}">${escapeHtml(t.label)}${t.available ? '' : ` <small>${t.cooldownLeft} hf</small>`}</button>`).join('')}
+          </div>
+          <div class="thread-list">
+            ${msgs.length ? msgs.map(m => renderTalkMessage(m, cur)).join('') : `<div class="empty-state">${escapeHtml(cur.name)} ile henüz bir konuşman yok. Durumuna göre o sana ulaşacak ya da sen yukarıdan bir konu açabilirsin.</div>`}
+          </div>
+        </section>
+      </div>`;
+    root.querySelectorAll('[data-contact]').forEach(b => b.addEventListener('click', () => { TALK_CONTACT = b.dataset.contact; renderTalksTab(); renderNavBadges(); }));
+    root.querySelectorAll('[data-topic]').forEach(b => b.addEventListener('click', () => {
+      const r = K.askTopic(STATE, TALK_CONTACT, b.dataset.topic);
+      if (r.error) showToast(r.error, 'warn');
+      renderTopbar(); renderTalksTab(); renderNavBadges();
+    }));
+    bindTalkAnswers(root, () => { renderTopbar(); renderTalksTab(); renderNavBadges(); });
+  }
+  function bindTalkAnswers(root, after) {
+    root.querySelectorAll('[data-answer]').forEach(b => b.addEventListener('click', () => {
+      const r = window.KariyerTalks.answer(STATE, b.dataset.answer, Number(b.dataset.idx));
+      if (r.error) showToast(r.error, 'error');
+      after();
+    }));
+  }
+  // Center-column card on the matchday screen for the most urgent unanswered conversation
+  function renderTalkPrompt() {
+    const K = window.KariyerTalks;
+    if (!K || !STATE.inbox) return '';
+    const pend = STATE.inbox.filter(m => !m.resolved && m.choices && m.choices.length).sort((a, b) => (b.prio || 0) - (a.prio || 0));
+    if (!pend.length) return '';
+    const m = pend[0];
+    const contact = K.getContacts(STATE).find(c => c.id === m.from);
+    return `<article class="talk-prompt">
+      <div class="talk-prompt-head">
+        <span class="contact-av av-${m.from}">${escapeHtml(initialsOf(contact?.name))}</span>
+        <div><div class="tp-who">${escapeHtml(contact?.name || '')} <span>${escapeHtml(contact?.role || '')}</span></div><div class="tp-title">${escapeHtml(m.title)}</div></div>
+        ${pend.length > 1 ? `<button type="button" class="btn-link" data-jump-tab="talks">+${pend.length - 1} konuşma</button>` : `<button type="button" class="btn-link" data-jump-tab="talks">Kulüp içi</button>`}
+      </div>
+      <p class="msg-text">${escapeHtml(m.text)}</p>
+      ${deltaChips(m.preDeltas)}
+      <div class="msg-choices">${m.choices.map((c, i) => `<button type="button" class="choice-line" data-answer="${m.id}" data-idx="${i}"><span class="choice-l">${escapeHtml(c.label)}</span>${c.hint ? `<span class="choice-h">${escapeHtml(c.hint)}</span>` : ''}</button>`).join('')}</div>
+    </article>`;
+  }
+  function announceNewTalks(beforeIds) {
+    if (!STATE.inbox) return;
+    const fresh = STATE.inbox.filter(m => !beforeIds.has(m.id) && !m.mine);
+    if (!fresh.length) return;
+    const K = window.KariyerTalks;
+    const contacts = K ? K.getContacts(STATE) : [];
+    const first = fresh[0];
+    const c = contacts.find(x => x.id === first.from);
+    showToast(`${c ? c.name : TALK_WHO[first.from]}: ${first.title}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, first.prio >= 3 ? 'warn' : 'ok');
+  }
+  const inboxIds = () => new Set((STATE.inbox || []).map(m => m.id));
 
   /* -------------------- TAB 1: WEEK-BY-WEEK MATCHDAY & STORY -------------------- */
   function renderStoryTab() {
@@ -395,7 +568,7 @@
       decBox.innerHTML = `
         <article class="decision-card">
           <div class="decision-banner">
-            <span class="decision-tag ${tagClass}">⚡ ${escapeHtml(ev.category)} · KARAR ANIN</span>
+            <span class="decision-tag ${tagClass}">${escapeHtml(ev.category)} · KARAR ANIN</span>
             <span class="pill-subtle">${escapeHtml(E.getDateLabel(s))}</span>
           </div>
           <div class="decision-body">
@@ -426,8 +599,9 @@
         });
       });
     } else {
-      decBox.innerHTML = renderMatchdayHero(s, club);
+      decBox.innerHTML = renderTalkPrompt() + renderMatchdayHero(s, club);
       bindMatchdayActions(decBox);
+      bindTalkAnswers(decBox, () => renderAll());
     }
 
     renderLastMatchCard();
@@ -467,7 +641,7 @@
           <div class="decision-body">
             <h2>${s.mode === 'manager' && s.sacked ? 'Yeni Kulüp Seçmelisin!' : 'Yaz Transfer & Yeni Sezon Hazırlığı'}</h2>
             <p class="decision-text">${escapeHtml(E.getSeasonLabel(s))} sezonunu <strong>${club.leagueName}</strong>'de <strong>${myRank}. sırada</strong> tamamladın. Gelen teklifleri değerlendir, pazarlık yap veya yeni sezona geç.</p>
-            ${intl ? `<div class="offer-note" style="background:var(--info-soft);color:var(--info);"><strong>🌍 ${escapeHtml(intl.name)}:</strong> Şampiyon <strong>${escapeHtml(intl.bracket.champion?.name || '—')}</strong> oldu. ${intl.calledUp ? 'Milli formayı giydin!' : 'Turnuva ağacını Dünya Ligleri → Milli Takım sekmesinden incele.'}</div>` : ''}
+            ${intl ? `<div class="offer-note" style="background:var(--info-soft);color:var(--info);"><strong>${escapeHtml(intl.name)}:</strong> Şampiyon <strong>${escapeHtml(intl.bracket.champion?.name || '—')}</strong> oldu. ${intl.calledUp ? 'Milli formayı giydin!' : 'Turnuva ağacını Dünya Ligleri → Milli Takım sekmesinden incele.'}</div>` : ''}
             ${activeOffers.length ? `<div class="offers-grid">${activeOffers.map(o => renderOfferCard(o)).join('')}</div>` : ''}
             <div class="sim-action-bar" style="margin-top:16px;">
               <button type="button" class="btn-primary btn-lg" id="btn-play-week">${s.season + 1}/${String(s.season + 2).slice(-2)} Sezonuna Başla →</button>
@@ -526,7 +700,7 @@
         </div>`;
     }
 
-    const playBtnLabel = next && next.opp ? '▶ Maça Çık (1 Hafta)' : '▶ 1 Hafta İlerle';
+    const playBtnLabel = next && next.opp ? 'Maça çık' : 'Haftayı oyna';
 
     return `
       <article class="matchday-hero">
@@ -536,27 +710,29 @@
         </div>
         ${stageHtml}
         <div class="matchday-controls">
-          ${isInjured ? `<div class="injury-banner">🏥 <strong>Sakatlık:</strong> ${escapeHtml(s.player.injuryName)} — Sahalara dönmene <strong>${s.player.injuryWeeksLeft} hafta</strong> kaldı. Bu hafta tribündesin.</div>` : ''}
+          ${isInjured ? `<div class="injury-banner"><strong>Sakatlık:</strong> ${escapeHtml(s.player.injuryName)} — Sahalara dönmene <strong>${s.player.injuryWeeksLeft} hafta</strong> kaldı. Bu hafta tribündesin.</div>` : ''}
           <div class="controls-inline-wrap">
             ${next && next.opp ? `
               <div class="approach-row">
                 <span class="ctrl-lbl">Yaklaşım</span>
                 <div class="approach-pills">
-                  <button type="button" class="approach-btn ${s.matchApproach === 'attack' ? 'active' : ''}" data-approach="attack">🔥 Hücum</button>
-                  <button type="button" class="approach-btn ${s.matchApproach === 'balanced' ? 'active' : ''}" data-approach="balanced">⚖️ Dengeli</button>
-                  <button type="button" class="approach-btn ${s.matchApproach === 'control' ? 'active' : ''}" data-approach="control">🛡️ Kontrollü</button>
+                  <button type="button" class="approach-btn ${s.matchApproach === 'attack' ? 'active' : ''}" data-approach="attack">Hücum</button>
+                  <button type="button" class="approach-btn ${s.matchApproach === 'balanced' ? 'active' : ''}" data-approach="balanced">Dengeli</button>
+                  <button type="button" class="approach-btn ${s.matchApproach === 'control' ? 'active' : ''}" data-approach="control">Kontrollü</button>
                 </div>
               </div>` : ''}
             ${s.mode === 'player' && next && next.opp && !isInjured ? (() => {
-              const sc = Math.round(E.calcStartChance(s) * 100);
+              const outlook = E.getSelectionOutlook(s);
+              const sc = Math.round(outlook.chance * 100);
               const lbl = sc >= 75 ? 'İlk 11 kesin gibi' : sc >= 50 ? 'İlk 11 adayı' : sc >= 30 ? 'Rotasyon · 2. yarı şansı' : 'Yedek kulübesi';
               const cls = sc >= 75 ? 'badge-role' : sc >= 50 ? 'badge-info' : sc >= 30 ? 'badge-neutral' : 'badge-danger';
               return `
               <div class="approach-row">
                 <span class="ctrl-lbl">Beklenen Rol</span>
                 <span class="badge ${cls}" title="Form, hoca güveni, yorgunluk ve taktik uyumuna göre ilk 11 ihtimalin">${lbl} · %${sc}</span>
-                ${s.player.fatigue > 72 ? '<span class="badge badge-danger" title="Yorgunluk yüksek: hoca seni dinlendirip oyuna sonradan alabilir">🔋 Yorgun</span>' : ''}
-              </div>`;
+                ${outlook.rival ? `<span class="tb-muted sel-rival" title="İlk 11'de yerini almak/korumak için geçmen gereken takım arkadaşın">Rakip: ${escapeHtml(outlook.rival.name)} (${outlook.rival.ovr})</span>` : ''}
+              </div>
+              ${outlook.reasons.length ? `<div class="sel-reasons">${outlook.reasons.map(r => `<span class="sel-chip ${r.val > 0 ? 'pos' : 'neg'}">${r.val > 0 ? '▲' : '▼'} ${escapeHtml(r.label)}</span>`).join('')}</div>` : ''}`;
             })() : ''}
             ${s.mode === 'player' ? `
               <div class="approach-row">
@@ -568,10 +744,10 @@
           </div>
           <div class="sim-action-bar">
             <button type="button" class="btn-primary" id="btn-play-week">${playBtnLabel}</button>
-            <button type="button" class="btn-secondary btn-sm" id="btn-sim-4w">⏭ 4 Hafta Geç</button>
-            <button type="button" class="btn-ghost btn-sm" id="btn-sim-window">⏩ Döneme Atla</button>
-            ${next && next.opp ? `<button type="button" class="btn-ghost btn-sm ${s.liveMatch === false ? '' : 'is-on'}" id="btn-toggle-live" title="Maça Çık dediğinde maçı dakika dakika canlı izle">📺 Canlı: ${s.liveMatch === false ? 'Kapalı' : 'Açık'}</button>` : ''}
-            ${s.mode === 'player' ? `<button type="button" class="btn-ghost btn-sm" data-jump-tab="profile">📊 FM Kartım</button>` : ''}
+            <button type="button" class="btn-secondary btn-sm" id="btn-sim-4w">4 Hafta Geç</button>
+            <button type="button" class="btn-ghost btn-sm" id="btn-sim-window">Döneme Atla</button>
+            ${next && next.opp ? `<button type="button" class="btn-ghost btn-sm ${s.liveMatch === false ? '' : 'is-on'}" id="btn-toggle-live" title="Maça Çık dediğinde maçı dakika dakika canlı izle">Canlı: ${s.liveMatch === false ? 'Kapalı' : 'Açık'}</button>` : ''}
+            ${s.mode === 'player' ? `<button type="button" class="btn-ghost btn-sm" data-jump-tab="profile">FM Kartım</button>` : ''}
           </div>
         </div>
       </article>`;
@@ -600,8 +776,10 @@
       });
     });
     root.querySelector('#btn-play-week')?.addEventListener('click', () => {
+      const before = inboxIds();
       const res = E.advanceWeek(STATE);
       renderAll();
+      announceNewTalks(before);
       if (res?.match && STATE.lastMatch?.detail && STATE.liveMatch !== false) openLiveMatch(STATE.lastMatch);
     });
     root.querySelector('#btn-toggle-live')?.addEventListener('click', () => {
@@ -610,19 +788,25 @@
       renderStoryTab();
     });
     root.querySelector('#btn-sim-4w')?.addEventListener('click', () => {
+      const before = inboxIds();
       const res = E.quickSimWeeks(STATE, 4, false);
-      if (res.reason === 'event') showToast(`${res.simulated} hafta geçildi — Yeni bir karar anı seni bekliyor!`, 'warn');
+      if (res.reason === 'talk') showToast(`${res.simulated} hafta geçildi — kulüpten biri seninle konuşmak istiyor.`, 'warn');
+      else if (res.reason === 'event') showToast(`${res.simulated} hafta geçildi — Yeni bir karar anı seni bekliyor!`, 'warn');
       else if (res.reason === 'winter_window') showToast('Ocak Devre Arası Transfer Penceresi açıldı!');
       else if (res.reason === 'summer_window') showToast('Sezon tamamlandı! Yaz Transfer & Turnuva dönemi.');
       else if (res.reason === 'injury') showToast('Sakatlık yaşandığı için hızlı ilerleme durduruldu!', 'error');
+      else announceNewTalks(before);
       renderAll();
     });
     root.querySelector('#btn-sim-window')?.addEventListener('click', () => {
       const weeksLeft = STATE.week < 23 ? (23 - STATE.week) : (E.MAX_WEEK - STATE.week);
+      const before = inboxIds();
       const res = E.quickSimWeeks(STATE, Math.max(1, weeksLeft), true);
-      if (res.reason === 'event') showToast(`${res.simulated} hafta geçildi — Kritik bir olay çıktığı için durdu.`, 'warn');
+      if (res.reason === 'talk') showToast(`${res.simulated} hafta geçildi — kulüpten biri seninle konuşmak istiyor.`, 'warn');
+      else if (res.reason === 'event') showToast(`${res.simulated} hafta geçildi — Kritik bir olay çıktığı için durdu.`, 'warn');
       else if (res.reason === 'winter_window') showToast('Ocak Devre Arasına ulaşıldı!');
       else if (res.reason === 'summer_window') showToast('Sezon Sonuna ulaşıldı!');
+      else announceNewTalks(before);
       renderAll();
     });
     root.querySelectorAll('[data-jump-tab]').forEach(btn => {
@@ -646,16 +830,16 @@
     const renderGoalList = (list, side) => {
       if (!list.length) return '<div class="sb-goal-empty">—</div>';
       return list.map(e => {
-        const isMe = String(e.text || '').includes('★');
+        const isMe = e.user === 'goal' || e.user === 'assist' || String(e.text || '').includes('★');
         if (side === 'away') {
-          return `<div class="sb-goal-row away ${isMe ? 'is-user' : ''}"><span class="sb-goal-name">${escapeHtml(e.text)}</span><span class="sb-goal-ball">${e.icon}</span><span class="sb-goal-min">${e.min}'</span></div>`;
+          return `<div class="sb-goal-row away ${isMe ? 'is-user' : ''}"><span class="sb-goal-name">${escapeHtml(e.text)}</span><span class="sb-goal-ball">${IC.goal}</span><span class="sb-goal-min">${e.min}'</span></div>`;
         }
-        return `<div class="sb-goal-row home ${isMe ? 'is-user' : ''}"><span class="sb-goal-min">${e.min}'</span><span class="sb-goal-ball">${e.icon}</span><span class="sb-goal-name">${escapeHtml(e.text)}</span></div>`;
+        return `<div class="sb-goal-row home ${isMe ? 'is-user' : ''}"><span class="sb-goal-min">${e.min}'</span><span class="sb-goal-ball">${IC.goal}</span><span class="sb-goal-name">${escapeHtml(e.text)}</span></div>`;
       }).join('');
     };
 
     const roleChip = !lm.isManager && lm.played && lm.roleText
-      ? `<span class="badge ${lm.role === 'sub' ? 'badge-info' : 'badge-neutral'}">${lm.role === 'sub' ? '🔁' : '⏱'} ${escapeHtml(lm.roleText)}</span>` : '';
+      ? `<span class="badge ${lm.role === 'sub' ? 'badge-info' : 'badge-neutral'}">${lm.role === 'sub' ? '' : ''} ${escapeHtml(lm.roleText)}</span>` : '';
 
     box.innerHTML = `
       <div class="scoreboard-card">
@@ -683,17 +867,17 @@
                   <strong>Performansın:</strong>
                   <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>
                   ${roleChip}
-                  <span>⚽ ${lm.pGoals} · 🅰️ ${lm.pAssists}</span>
-                  ${lm.motm ? '<span class="badge badge-manager">⭐ MAÇIN ADAMI</span>' : ''}
-                  ${lm.red ? '<span class="badge badge-danger">🟥 Kırmızı</span>' : lm.yellow ? '<span class="badge badge-neutral">🟨</span>' : ''}
-                  ${lm.injury ? `<span class="badge badge-danger">🏥 ${escapeHtml(lm.injury)}</span>` : ''}
+                  <span>${IC.goal} ${lm.pGoals} · ${IC.assist} ${lm.pAssists}</span>
+                  ${lm.motm ? '<span class="badge badge-manager">MAÇIN ADAMI</span>' : ''}
+                  ${lm.red ? `<span class="badge badge-danger">${IC.red} Kırmızı</span>` : lm.yellow ? `<span class="badge badge-neutral">${IC.yellow}</span>` : ''}
+                  ${lm.injury ? `<span class="badge badge-danger">${escapeHtml(lm.injury)}</span>` : ''}
                 </span>`
               : `<span class="tb-muted"><strong>${escapeHtml(lm.reason)}:</strong> ${escapeHtml(lm.note || '')}</span>`}
           </div>
           ${d ? `
             <div class="sb-pb-actions">
-              <button type="button" class="btn-ghost btn-sm" id="btn-lm-replay" title="Maçı canlı tekrar izle">▶ İzle</button>
-              <button type="button" class="btn-secondary btn-sm" id="btn-lm-report">📋 Maç Raporu</button>
+              <button type="button" class="btn-ghost btn-sm" id="btn-lm-replay" title="Maçı canlı tekrar izle">İzle</button>
+              <button type="button" class="btn-secondary btn-sm" id="btn-lm-report">Maç Raporu</button>
             </div>` : ''}
         </div>
       </div>`;
@@ -714,7 +898,7 @@
   }
 
   function evPlayerHtml(name, isUser) {
-    return isUser ? `<strong class="ev-me">${escapeHtml(name)} ★</strong>` : `<strong>${escapeHtml(name)}</strong>`;
+    return isUser ? `<strong class="ev-me">${escapeHtml(name)}</strong>` : `<strong>${escapeHtml(name)}</strong>`;
   }
 
   function describeMatchEvent(e) {
@@ -722,16 +906,16 @@
     switch (e.type) {
       case 'goal': {
         const scorer = evPlayerHtml(e.player, e.user === 'goal');
-        const ast = e.assist ? ` <span class="ev-sub">Asist: ${e.user === 'assist' ? `<strong class="ev-me">${escapeHtml(e.assist)} ★</strong>` : escapeHtml(e.assist)}</span>` : '';
+        const ast = e.assist ? ` <span class="ev-sub">Asist: ${e.user === 'assist' ? `<strong class="ev-me">${escapeHtml(e.assist)}</strong>` : escapeHtml(e.assist)}</span>` : '';
         const lead = e.user === 'goal' ? 'GOOOL! Ağları sen sarstın!' : e.user === 'assist' ? 'GOL! Senin asistinle!' : 'GOL!';
         return `<span class="ev-goal-tag">${lead}</span> ${scorer}${e.pen ? ' (Penaltı)' : ''}${ast} <span class="ev-score">${e.score}</span>`;
       }
       case 'yellow': return me ? `<strong class="ev-me">Sarı kart gördün.</strong>` : `Sarı kart: ${evPlayerHtml(e.player)}`;
       case 'red': return me ? `<strong class="ev-me">Kırmızı kart! Oyundan atıldın.</strong>` : `Kırmızı kart! ${evPlayerHtml(e.player)} oyundan atıldı.`;
       case 'sub':
-        if (e.user === 'on') return `<strong class="ev-me">OYUNA GİRDİN!</strong> <span class="ev-sub">⬆ Sen · ⬇ ${escapeHtml(e.off)}</span>`;
-        if (e.user === 'off') return `<strong class="ev-me">Oyundan çıktın${e.reason === 'injury' ? ' (sakatlık)' : ''}.</strong> <span class="ev-sub">⬆ ${escapeHtml(e.on)} · ⬇ Sen</span>`;
-        return `Oyuncu değişikliği <span class="ev-sub"><span class="ev-in">⬆ ${escapeHtml(e.on)}</span> · <span class="ev-out">⬇ ${escapeHtml(e.off)}</span>${e.reason === 'injury' ? ' (sakatlık)' : ''}</span>`;
+        if (e.user === 'on') return `<strong class="ev-me">OYUNA GİRDİN!</strong> <span class="ev-sub">${IC.up} Sen · ${IC.down} ${escapeHtml(e.off)}</span>`;
+        if (e.user === 'off') return `<strong class="ev-me">Oyundan çıktın${e.reason === 'injury' ? ' (sakatlık)' : ''}.</strong> <span class="ev-sub">${IC.up} ${escapeHtml(e.on)} · ${IC.down} Sen</span>`;
+        return `Oyuncu değişikliği <span class="ev-sub"><span class="ev-in">${IC.up} ${escapeHtml(e.on)}</span> · <span class="ev-out">${IC.down} ${escapeHtml(e.off)}</span>${e.reason === 'injury' ? ' (sakatlık)' : ''}</span>`;
       case 'injury': return me ? `<strong class="ev-me">Sakatlandın!</strong> <span class="ev-sub">${escapeHtml(e.note || '')}</span>` : `${evPlayerHtml(e.player)} sakatlandı, devam edemiyor.`;
       case 'save': return me ? `<strong class="ev-me">Senin şutun</strong> — kaleci ${escapeHtml(e.keeper || '')} son anda kurtardı!` : `${evPlayerHtml(e.player)} vurdu, kaleci ${escapeHtml(e.keeper || '')} kurtarıyor!`;
       case 'post': return me ? `<strong class="ev-me">DİREK!</strong> Senin vuruşun direkten döndü!` : `DİREK! ${evPlayerHtml(e.player)} vurdu, top direkten döndü.`;
@@ -751,34 +935,34 @@
 
   function liveUserStatus(lm, t, finished) {
     if (lm.isManager || STATE.mode === 'manager') {
-      return `📋 <strong>Teknik alandasın</strong> · Taktik: ${escapeHtml(E.getTactic(STATE.manager.tacticId).name)}`;
+      return `<strong>Teknik alandasın</strong> · Taktik: ${escapeHtml(E.getTactic(STATE.manager.tacticId).name)}`;
     }
     const d = lm.detail;
-    if (d.userRole === 'injured') return `🏥 <strong>Sakatsın</strong> — maçı tribünden izliyorsun.`;
+    if (d.userRole === 'injured') return `<strong>Sakatsın</strong> — maçı tribünden izliyorsun.`;
     const u = userPlayerOf(lm);
     if (!u || u.on === null) {
       return finished
-        ? `🪑 <strong>Oyuna giremedin.</strong> 90 dakikayı kulübede geçirdin.`
-        : t >= 60 ? `🪑 <strong>Kulübedesin</strong> — ısınıyorsun, hocanın işaretini bekliyorsun...` : `🪑 <strong>Yedek kulübesindesin.</strong>`;
+        ? `<strong>Oyuna giremedin.</strong> 90 dakikayı kulübede geçirdin.`
+        : t >= 60 ? `<strong>Kulübedesin</strong> — ısınıyorsun, hocanın işaretini bekliyorsun...` : `<strong>Yedek kulübesindesin.</strong>`;
     }
     if (t < u.on || (t === 0 && u.on === 0 && !finished)) {
-      if (u.on === 0) return `🟢 <strong>İlk 11'desin!</strong> Başlama vuruşu bekleniyor.`;
+      if (u.on === 0) return `<strong>İlk 11'desin!</strong> Başlama vuruşu bekleniyor.`;
       const left = u.on - t;
       return left <= 10
-        ? `🔥 <strong>Isınma vakti!</strong> Hoca seni çağırdı, kenarda formanı giyiyorsun...`
-        : `🪑 <strong>Yedek kulübesindesin</strong> — ${t >= 46 ? 'ikinci yarıda şans bekliyorsun.' : 'ilk yarıyı kenardan izliyorsun.'}`;
+        ? `<strong>Isınma vakti!</strong> Hoca seni çağırdı, kenarda formanı giyiyorsun...`
+        : `<strong>Yedek kulübesindesin</strong> — ${t >= 46 ? 'ikinci yarıda şans bekliyorsun.' : 'ilk yarıyı kenardan izliyorsun.'}`;
     }
     const end = u.off ?? 90;
     const curMin = Math.min(t, end) - u.on;
     const gSoFar = d.events.filter(e => e.type === 'goal' && e.min <= t && e.user === 'goal').length;
     const aSoFar = d.events.filter(e => e.type === 'goal' && e.min <= t && e.user === 'assist').length;
-    const contrib = `${gSoFar ? ` · ⚽ ${gSoFar}` : ''}${aSoFar ? ` · 🅰️ ${aSoFar}` : ''}`;
+    const contrib = `${gSoFar ? ` · ${IC.goal} ${gSoFar}` : ''}${aSoFar ? ` · ${IC.assist} ${aSoFar}` : ''}`;
     if (u.off !== null && t >= u.off) {
       const why = u.offReason === 'red' ? 'kırmızı kartla oyundan atıldın' : u.offReason === 'injury' ? 'sakatlanıp oyundan çıktın' : 'oyundan alındın';
-      return `🔻 <strong>${u.off}' ${why}.</strong> ${end - u.on} dakika oynadın${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+      return `<strong>${u.off}' ${why}.</strong> ${end - u.on} dakika oynadın${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
     }
-    if (finished) return `🏁 <strong>Maçı tamamladın</strong> · ${u.starter ? 'İlk 11 · 90 dk' : `${u.on}' oyuna girdin · ${90 - u.on} dk`}${contrib}${lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
-    return `🟢 <strong>Sahadasın</strong> · ${u.starter ? 'İlk 11' : `${u.on}' oyuna girdin`} · ${curMin} dk${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+    if (finished) return `<strong>Maçı tamamladın</strong> · ${u.starter ? 'İlk 11 · 90 dk' : `${u.on}' oyuna girdin · ${90 - u.on} dk`}${contrib}${lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+    return `<strong>Sahadasın</strong> · ${u.starter ? 'İlk 11' : `${u.on}' oyuna girdin`} · ${curMin} dk${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
   }
 
   function renderStatCompareRows(d, frac = 1, isLive = false) {
@@ -844,7 +1028,7 @@
         <div class="lv-user" id="lv-user"></div>
         <div class="lv-grid">
           <div class="lv-feed" id="lv-feed">
-            <div class="lv-ev lv-ev-info"><span class="lv-ev-min">0'</span><span class="lv-ev-ic">🏟️</span><span class="lv-ev-tx">${escapeHtml(lm.compName)} — Hakem düdüğü çaldı, maç başlıyor!</span></div>
+            <div class="lv-ev lv-ev-info"><span class="lv-ev-min">0'</span><span class="lv-ev-ic"></span><span class="lv-ev-tx">${escapeHtml(lm.compName)} — Hakem düdüğü çaldı, maç başlıyor!</span></div>
           </div>
           <div class="lv-stats">
             <div class="lv-stats-head">Canlı İstatistik</div>
@@ -858,8 +1042,8 @@
           ${[1, 2, 4].map(sp => `<button type="button" class="approach-btn ${LIVE.speed === sp ? 'active' : ''}" data-lv-speed="${sp}">×${sp}</button>`).join('')}
         </div>
         <div class="lv-footer-actions">
-          <button type="button" class="btn-ghost btn-sm" id="lv-skip">⏭ Sonuca Atla</button>
-          <button type="button" class="btn-primary btn-sm" id="lv-main">▶ Başlat</button>
+          <button type="button" class="btn-ghost btn-sm" id="lv-skip">Sonuca Atla</button>
+          <button type="button" class="btn-primary btn-sm" id="lv-main">Başlat</button>
         </div>
       </div>`;
     openModal(`Canlı Maç · ${lm.compName}`, body, footer, true);
@@ -868,10 +1052,10 @@
     const updateFooter = () => {
       const btn = document.getElementById('lv-main');
       if (!btn) return;
-      if (LIVE.phase === 'pre') btn.textContent = '▶ Başlat';
-      else if (LIVE.phase === 'HT') btn.textContent = '▶ İkinci Yarıyı Başlat';
-      else if (LIVE.phase === 'FT') btn.textContent = '📋 Maç Raporu';
-      else btn.textContent = '⏸ Duraklat';
+      if (LIVE.phase === 'pre') btn.textContent = 'Başlat';
+      else if (LIVE.phase === 'HT') btn.textContent = 'İkinci Yarıyı Başlat';
+      else if (LIVE.phase === 'FT') btn.textContent = 'Maç Raporu';
+      else btn.textContent = 'Duraklat';
       const skip = document.getElementById('lv-skip');
       if (skip) skip.style.display = LIVE.phase === 'FT' ? 'none' : '';
     };
@@ -903,7 +1087,7 @@
         const e = due[LIVE.shown++];
         const isKey = KEY_EVENT_TYPES.includes(e.type);
         const isMe = !!e.user;
-        pushFeed(`<div class="lv-ev side-${e.side} ${e.type === 'goal' ? 'is-goal' : ''} ${isMe ? 'is-me' : ''} ${isKey ? '' : 'is-minor'}"><span class="lv-ev-min">${e.min}'</span><span class="lv-ev-ic">${e.icon}</span><span class="lv-ev-tx"><span class="lv-ev-team">${escapeHtml(e.side === 'home' ? home.short || home.name : away.short || away.name)}</span> ${describeMatchEvent(e)}</span></div>`, 'lv-new');
+        pushFeed(`<div class="lv-ev side-${e.side} ${e.type === 'goal' ? 'is-goal' : ''} ${isMe ? 'is-me' : ''} ${isKey ? '' : 'is-minor'}"><span class="lv-ev-min">${e.min}'</span><span class="lv-ev-ic">${eventIcon(e)}</span><span class="lv-ev-tx"><span class="lv-ev-team">${escapeHtml(e.side === 'home' ? home.short || home.name : away.short || away.name)}</span> ${describeMatchEvent(e)}</span></div>`, 'lv-new');
         if (e.type === 'goal') {
           sc.classList.remove('flash'); void sc.offsetWidth; sc.classList.add('flash');
         }
@@ -924,7 +1108,7 @@
           if (u && u.on !== null && u.on >= 46 && u.on <= 60) note = ' Hoca soyunma odasında sana döndü: “İkinci yarıya hazır ol!”';
           else if (u && u.on === 0 && (u.off === null || u.off > 45)) note = ' Soyunma odasında taktik konuşması yapılıyor.';
         }
-        pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">İY</span><span class="lv-ev-ic">⏸️</span><span class="lv-ev-tx"><strong>DEVRE ARASI: ${d.ht[0]} – ${d.ht[1]}</strong>${note}</span></div>`);
+        pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">İY</span><span class="lv-ev-ic"></span><span class="lv-ev-tx"><strong>DEVRE ARASI: ${d.ht[0]} – ${d.ht[1]}</strong>${note}</span></div>`);
         updateFooter();
         return;
       }
@@ -933,8 +1117,8 @@
         LIVE.phase = 'FT';
         clearInterval(LIVE.timer); LIVE.timer = null;
         renderFrame();
-        const motm = d.motm ? ` · ⭐ Maçın Adamı: ${d.motm.isUser ? `<strong class="ev-me">${escapeHtml(d.motm.name)} ★</strong>` : escapeHtml(d.motm.name)} (${d.motm.rating})` : '';
-        pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">MS</span><span class="lv-ev-ic">🏁</span><span class="lv-ev-tx"><strong>MAÇ SONU: ${lm.hg} – ${lm.ag}</strong>${motm}</span></div>`);
+        const motm = d.motm ? ` · Maçın Adamı: ${d.motm.isUser ? `<strong class="ev-me">${escapeHtml(d.motm.name)}</strong>` : escapeHtml(d.motm.name)} (${d.motm.rating})` : '';
+        pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">MS</span><span class="lv-ev-ic"></span><span class="lv-ev-tx"><strong>MAÇ SONU: ${lm.hg} – ${lm.ag}</strong>${motm}</span></div>`);
         updateFooter();
         return;
       }
@@ -947,7 +1131,7 @@
       if (LIVE.phase === 'pre') LIVE.phase = '1H';
       else if (LIVE.phase === 'HT') {
         LIVE.phase = '2H';
-        pushFeed(`<div class="lv-ev lv-ev-info"><span class="lv-ev-min">46'</span><span class="lv-ev-ic">▶️</span><span class="lv-ev-tx">İkinci yarı başladı!</span></div>`);
+        pushFeed(`<div class="lv-ev lv-ev-info"><span class="lv-ev-min">46'</span><span class="lv-ev-ic"></span><span class="lv-ev-tx">İkinci yarı başladı!</span></div>`);
       }
       LIVE.timer = setInterval(tick, LIVE_SPEEDS[LIVE.speed] || 190);
       updateFooter();
@@ -955,7 +1139,7 @@
     const pause = () => {
       if (LIVE?.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }
       const btn = document.getElementById('lv-main');
-      if (btn) btn.textContent = '▶ Devam';
+      if (btn) btn.textContent = 'Devam';
     };
 
     document.getElementById('lv-main').addEventListener('click', () => {
@@ -996,7 +1180,7 @@
         rows.push(`<div class="tl-divider"><span>DEVRE ARASI · ${d.ht[0]} – ${d.ht[1]}</span></div>`);
         htDone = true;
       }
-      const content = `<span class="tl-ic">${e.icon}</span><span class="tl-tx">${describeMatchEvent(e)}</span>`;
+      const content = `<span class="tl-ic">${eventIcon(e)}</span><span class="tl-tx">${describeMatchEvent(e)}</span>`;
       rows.push(`
         <div class="tl-row ${e.type === 'goal' ? 'is-goal' : ''} ${e.user ? 'is-me' : ''}">
           <div class="tl-side home">${e.side === 'home' ? content : ''}</div>
@@ -1029,7 +1213,7 @@
     if (!lm.played || !d.user) {
       return `
         <div class="perf-hero not-played">
-          <div class="perf-hero-ic">${d.userRole === 'injured' ? '🏥' : '🪑'}</div>
+          <div class="perf-hero-ic">${d.userRole === 'injured' ? '' : ''}</div>
           <div><strong>${escapeHtml(lm.reason || 'Oynamadın')}</strong><p class="tb-muted">${escapeHtml(lm.note || '')}</p></div>
         </div>
         ${renderSeasonAfterMatch()}`;
@@ -1059,9 +1243,9 @@
         <div class="perf-rating ${ratingClass(u.rating)}">${u.rating}</div>
         <div class="perf-hero-info">
           <div class="perf-hero-title">${escapeHtml(STATE.name)} <span class="badge badge-role">${escapeHtml(STATE.player.pos)}</span>
-            ${lm.motm ? '<span class="badge badge-manager">⭐ MAÇIN ADAMI</span>' : ''}
-            ${u.yellow ? '<span class="badge badge-neutral">🟨 Sarı</span>' : ''}${u.red ? '<span class="badge badge-danger">🟥 Kırmızı</span>' : ''}
-            ${lm.injury ? `<span class="badge badge-danger">🏥 ${escapeHtml(lm.injury)}</span>` : ''}
+            ${lm.motm ? '<span class="badge badge-manager">MAÇIN ADAMI</span>' : ''}
+            ${u.yellow ? `<span class="badge badge-neutral">${IC.yellow} Sarı</span>` : ''}${u.red ? `<span class="badge badge-danger">${IC.red} Kırmızı</span>` : ''}
+            ${lm.injury ? `<span class="badge badge-danger">${escapeHtml(lm.injury)}</span>` : ''}
           </div>
           <div class="tb-muted">${u.role === 'start' ? 'İlk 11 başladın' : `Yedek kulübesinden ${u.onMin}. dakikada ${u.onMin >= 46 ? 'ikinci yarıda ' : ''}oyuna girdin`} · ${offTxt}</div>
           ${minuteStripHtml(u.onMin, u.offMin)}
@@ -1076,7 +1260,7 @@
     const sm = E.getSeasonSummary(STATE);
     return `
       <div class="perf-season">
-        <div class="perf-season-head">📈 Bu Maçtan Sonra Sezon Toplamın · ${escapeHtml(E.getSeasonLabel(STATE))}</div>
+        <div class="perf-season-head">Bu Maçtan Sonra Sezon Toplamın · ${escapeHtml(E.getSeasonLabel(STATE))}</div>
         <div class="perf-season-row">
           <span><strong>${sm.apps}</strong> maç <em>(${sm.starts} ilk 11 · ${sm.subApps} yedek)</em></span>
           <span><strong>${sm.minutes.toLocaleString('tr-TR')}</strong> dk</span>
@@ -1093,18 +1277,18 @@
     const away = E.getClubMeta(lm.awayId);
     const plRow = (pl) => {
       const icons = [
-        pl.g ? `<span title="Gol">${'⚽'.repeat(Math.min(pl.g, 4))}</span>` : '',
-        pl.a ? `<span title="Asist">${'🅰️'.repeat(Math.min(pl.a, 3))}</span>` : '',
-        pl.y ? '<span>🟨</span>' : '',
-        pl.r ? '<span>🟥</span>' : '',
-        !pl.starter && pl.on !== null ? `<span class="lu-in">⬆${pl.on}'</span>` : '',
-        pl.off !== null && pl.offReason !== 'red' ? `<span class="lu-out">⬇${pl.off}'</span>` : ''
+        pl.g ? `<span title="Gol">${IC.goal.repeat(Math.min(pl.g, 4))}</span>` : '',
+        pl.a ? `<span title="Asist">${IC.assist.repeat(Math.min(pl.a, 3))}</span>` : '',
+        pl.y ? IC.yellow : '',
+        pl.r ? IC.red : '',
+        !pl.starter && pl.on !== null ? `<span class="lu-in">${IC.up}${pl.on}'</span>` : '',
+        pl.off !== null && pl.offReason !== 'red' ? `<span class="lu-out">${IC.down}${pl.off}'</span>` : ''
       ].join('');
       const isMotm = d.motm && d.motm.name === pl.name && pl.rating === d.motm.rating;
       return `
         <div class="lu-row ${pl.isUser ? 'is-me' : ''} ${pl.on === null ? 'unused' : ''}">
           <span class="lu-pos">${escapeHtml(pl.pos)}</span>
-          <span class="lu-name">${escapeHtml(pl.name)}${pl.isUser ? ' ★' : ''}${isMotm ? ' ⭐' : ''}</span>
+          <span class="lu-name">${escapeHtml(pl.name)}${isMotm ? ' <span class="badge badge-manager">MA</span>' : ''}</span>
           <span class="lu-icons">${icons}</span>
           ${pl.rating !== null ? `<span class="rating-pill ${ratingClass(pl.rating)}">${pl.rating}</span>` : '<span class="lu-na">—</span>'}
         </div>`;
@@ -1136,10 +1320,10 @@
     const home = E.getClubMeta(lm.homeId);
     const away = E.getClubMeta(lm.awayId);
     const tabs = [
-      ['ozet', '⏱ Maç Akışı'],
-      ['istatistik', '📊 İstatistikler'],
-      ...(STATE.mode === 'player' && !lm.isManager ? [['performans', '⭐ Performansım']] : []),
-      ['kadro', '👥 Kadrolar & Puanlar']
+      ['ozet', 'Maç Akışı'],
+      ['istatistik', 'İstatistikler'],
+      ...(STATE.mode === 'player' && !lm.isManager ? [['performans', 'Performansım']] : []),
+      ['kadro', 'Kadrolar & Puanlar']
     ];
     const content = tab === 'istatistik' ? `<div class="ms-wrap">${renderStatCompareRows(d)}</div>`
       : tab === 'performans' ? renderPerformanceReport(lm)
@@ -1155,11 +1339,11 @@
           </div>
           <div class="lv-team away"><span>${escapeHtml(away.name)}</span>${renderCrestSVG(away, 36)}</div>
         </div>
-        ${d.motm ? `<div class="mr-motm">⭐ Maçın Adamı: <strong class="${d.motm.isUser ? 'ev-me' : ''}">${escapeHtml(d.motm.name)}${d.motm.isUser ? ' ★' : ''}</strong> <span class="rating-pill ${ratingClass(d.motm.rating)}">${d.motm.rating}</span></div>` : ''}
+        ${d.motm ? `<div class="mr-motm">Maçın Adamı: <strong class="${d.motm.isUser ? 'ev-me' : ''}">${escapeHtml(d.motm.name)}</strong> <span class="rating-pill ${ratingClass(d.motm.rating)}">${d.motm.rating}</span></div>` : ''}
         <div class="mr-tabs">${tabs.map(([id, lbl]) => `<button type="button" class="mr-tab ${tab === id ? 'active' : ''}" data-mr-tab="${id}">${lbl}</button>`).join('')}</div>
         <div class="mr-content">${content}</div>
       </div>`;
-    openModal(`Maç Raporu · ${lm.compName}`, body, `<button type="button" class="btn-ghost btn-sm" id="mr-replay">▶ Canlı Tekrar İzle</button><button type="button" class="btn-primary btn-sm" id="mr-close">Kapat</button>`, true);
+    openModal(`Maç Raporu · ${lm.compName}`, body, `<button type="button" class="btn-ghost btn-sm" id="mr-replay">Canlı Tekrar İzle</button><button type="button" class="btn-primary btn-sm" id="mr-close">Kapat</button>`, true);
     document.getElementById('modal-box').classList.remove('modal-live');
     document.querySelectorAll('[data-mr-tab]').forEach(b => b.addEventListener('click', () => openMatchReport(lm, b.dataset.mrTab)));
     document.getElementById('mr-close')?.addEventListener('click', closeModal);
@@ -1180,7 +1364,7 @@
           ${list.map((f, idx) => `
             <div class="fixture-tile ${idx === 0 ? 'current' : ''}">
               <span class="tb-muted" style="font-size:10.5px;">Hafta ${f.week}</span>
-              ${f.opp ? renderCrestSVG(f.opp, 26) : '<span style="font-size:20px;">📅</span>'}
+              ${f.opp ? renderCrestSVG(f.opp, 26) : '<span style="font-size:20px;"></span>'}
               <span class="fixture-opp">${escapeHtml(f.opp ? f.opp.name : f.compName)}</span>
               <span class="badge ${f.opp ? (f.isHome ? 'badge-role' : 'badge-neutral') : 'badge-info'}">${f.opp ? (f.isHome ? 'EV' : 'DEP') : 'DÖNEM'}</span>
             </div>`).join('')}
@@ -1240,9 +1424,10 @@
           <div class="offer-detail"><span class="k">Bonservis / Opsiyon</span><span class="v">${o.type === 'loan' ? `Kiralık (Ops: ${E.formatEuro(o.buyOptionFee)})` : o.transferFee ? E.formatEuro(o.transferFee) : 'Bedelsiz / Serbest'}</span></div>
           <div class="offer-detail"><span class="k">İmza Parası &amp; Süre</span><span class="v">${E.formatEuro(o.signingBonus)} · ${o.contractYears} Yıl${o.sellOnPct ? ` · %${o.sellOnPct} pay` : ''}</span></div>
         </div>
+        ${o.interestNote ? `<div class="offer-note" style="background:var(--info-soft);color:var(--info);"><strong>Neden sen?</strong> ${escapeHtml(o.interestNote)}</div>` : ''}
         <div class="tb-muted" style="margin-bottom:10px;"><strong>Gerçek Mevki Rakipleri:</strong> ${escapeHtml(compStr)}</div>
-        ${o.upperLeagueShockWarning ? `<div class="offer-warning">⚠️ <strong>Üst Lig Şoku Riski:</strong> Büyük seviye atlıyorsun; adaptasyon ve kulübe riski gerçek!</div>` : ''}
-        ${o.languageWarning ? `<div class="offer-note">🌐 <strong>Dil Uyarısı:</strong> ${escapeHtml(o.targetLangName)} seviyen B1 altında; ilk aylarda adaptasyon cezası uygulanır.</div>` : ''}
+        ${o.upperLeagueShockWarning ? `<div class="offer-warning"><strong>Üst Lig Şoku Riski:</strong> Büyük seviye atlıyorsun; adaptasyon ve kulübe riski gerçek!</div>` : ''}
+        ${o.languageWarning ? `<div class="offer-note"><strong>Dil Uyarısı:</strong> ${escapeHtml(o.targetLangName)} seviyen B1 altında; ilk aylarda adaptasyon cezası uygulanır.</div>` : ''}
         <div class="offer-actions">
           <button type="button" class="btn-primary btn-sm" data-accept-offer="${o.id}">İmzayı At</button>
           <button type="button" class="btn-amber btn-sm" data-negotiate-offer="${o.id}">Pazarlık Masasına Otur</button>
@@ -1333,14 +1518,14 @@
     const last = sm.lastRatings.map(r => `<span class="sm-dot ${ratingClass(r)}" title="${r}">${r.toFixed(1)}</span>`).join('');
     return `
       <div class="season-mini" title="${sm.legacyEstimate ? 'Eski kayıttan aktarıldı: bu sezonun önceki dakikaları tahmini' : 'Bu sezonki lig istatistiklerin'}">
-        <div class="sm-head"><span>📊 Bu Sezon · ${escapeHtml(E.getSeasonLabel(s))}</span><button type="button" class="btn-link" data-jump-tab="profile">Detay</button></div>
+        <div class="sm-head"><span>Bu Sezon · ${escapeHtml(E.getSeasonLabel(s))}</span><button type="button" class="btn-link" data-jump-tab="profile">Detay</button></div>
         <div class="sm-grid">
           <div class="sm-tile"><span class="sm-v">${sm.apps}</span><span class="sm-k">Maç</span><span class="sm-s">${sm.starts} İ11 · ${sm.subApps} Yd</span></div>
           <div class="sm-tile"><span class="sm-v">${sm.minutes.toLocaleString('tr-TR')}</span><span class="sm-k">Dakika</span><span class="sm-s">Ø ${sm.minsPerGame} dk/maç</span></div>
           <div class="sm-tile"><span class="sm-v ${sm.avgRating !== null ? ratingClass(sm.avgRating) + '-txt' : ''}">${avg}</span><span class="sm-k">Ort. Puan</span><span class="sm-s">${sm.motm} MOTM</span></div>
           <div class="sm-tile"><span class="sm-v">${sm.goals}</span><span class="sm-k">Gol</span><span class="sm-s">${sm.minsPerGoal ? `${sm.minsPerGoal} dk/gol` : '—'}</span></div>
           <div class="sm-tile"><span class="sm-v">${sm.assists}</span><span class="sm-k">Asist</span><span class="sm-s">${sm.gaPer90} G+A/90</span></div>
-          <div class="sm-tile"><span class="sm-v">${sm.yellow}<small>🟨</small> ${sm.red}<small>🟥</small></span><span class="sm-k">Kart</span><span class="sm-s">${sm.benchApps} kez kulübe</span></div>
+          <div class="sm-tile"><span class="sm-v">${sm.yellow}${IC.yellow} ${sm.red}${IC.red}</span><span class="sm-k">Kart</span><span class="sm-s">${sm.benchApps} kez kulübe</span></div>
         </div>
         ${last ? `<div class="sm-last"><span>Son ${sm.lastRatings.length} maç:</span>${last}</div>` : ''}
       </div>`;
@@ -1374,7 +1559,8 @@
         </div>
         <div class="side-kv-list">
           <div class="side-kv"><span>Disiplin / Medya</span><span>%${p.discipline ?? 74} · %${p.mediaRep ?? 52}</span></div>
-          <div class="side-kv"><span>Değer / Sözleşme</span><span>${E.formatEuro(p.value)} · ${p.contractYears} yıl</span></div>
+          <div class="side-kv"><span>Değer / Sözleşme</span><span>${E.formatEuro(p.value)} · ${p.loan ? 'Kiralık' : `${p.contractYears} yıl`}</span></div>
+          ${p.loan ? `<div class="side-kv"><span>Kiralık</span><span>${escapeHtml(p.loan.parentName)} → sezon sonu dönüş</span></div>` : ''}
           <div class="side-kv"><span>TD / Son 5</span><span style="display:inline-flex;align-items:center;gap:6px;">${escapeHtml(club.manager.name.split(' ').slice(-1)[0])} ${renderFormDots(club.form5)}</span></div>
         </div>`;
     } else {
@@ -1394,7 +1580,7 @@
     }
 
     // Mini Standings with Real Logos
-    const rows = E.getSortedTable(s, club.country, club.tier);
+    const rows = E.getSortedTable(s, club.country, club.tier, club.group);
     const myIdx = rows.findIndex(r => r.clubId === club.id);
     const start = Math.max(0, Math.min(rows.length - 7, myIdx - 3));
     const slice = rows.slice(start, start + 7);
@@ -1443,7 +1629,7 @@
 
     cSel.innerHTML = buildContinentOptgroups(
       Object.values(D.COUNTRIES),
-      c => `${D.BIRTH_NATIONS[c.code]?.flag || '🌐'} ${c.name}`,
+      c => `${D.BIRTH_NATIONS[c.code]?.flag || ''} ${c.name}`,
       VIEW_COUNTRY
     );
 
@@ -1480,72 +1666,93 @@
 
   function renderStandingsView(countryCode, tier) {
     const league = STATE.world.leagues[countryCode][tier];
-    const rows = E.getSortedTable(STATE, countryCode, tier);
-
-    const getZone = (rank) => {
-      if (rank === 1) return 'zone-champ';
-      if (tier === 1) {
-        if (rank <= league.ucl) return 'zone-ucl';
-        if (rank <= league.ucl + league.uel) return 'zone-uel';
-        if (rank <= league.ucl + league.uel + league.uecl) return 'zone-uecl';
-      } else if (league.promote > 0 && rank <= league.promote) return 'zone-ucl';
-      if (league.relegate > 0 && rank > rows.length - league.relegate) return 'zone-releg';
-      if (league.playout > 0 && rank === rows.length - league.relegate) return 'zone-playout';
-      return '';
-    };
-
+    const groups = E.leagueGroups(league);
+    const swaps = E.getSwapCounts(STATE, countryCode, tier);
+    const flag = D.BIRTH_NATIONS[countryCode]?.flag || '';
+    const multi = groups.length > 1;
+    const totalClubs = groups.reduce((n, g) => n + g.clubIds.length, 0);
     const legendItems = [['var(--zone-champ)', 'Şampiyon']];
     if (tier === 1) {
       if (league.ucl) legendItems.push(['var(--zone-ucl)', 'Şampiyonlar Ligi']);
       if (league.uel) legendItems.push(['var(--zone-uel)', 'Avrupa Ligi']);
       if (league.uecl) legendItems.push(['var(--zone-uecl)', 'Konferans Ligi']);
-    } else if (league.promote) legendItems.push(['var(--zone-ucl)', 'Üst Lige Terfi']);
+    } else if (swaps.up) legendItems.push(['var(--zone-ucl)', 'Doğrudan terfi']);
+    if (swaps.playoff) legendItems.push(['var(--zone-uel)', 'Terfi play-off']);
     if (league.playout) legendItems.push(['var(--zone-playout)', 'Play-Out']);
-    if (league.relegate) legendItems.push(['var(--zone-releg)', 'Küme Düşme']);
+    if (swaps.down) legendItems.push(['var(--zone-releg)', 'Küme düşme']);
+
+    const table = (gi) => {
+      const rows = E.getSortedTable(STATE, countryCode, tier, gi);
+      const getZone = (rank) => {
+        if (rank === 1) return 'zone-champ';
+        if (tier === 1) {
+          if (rank <= league.ucl) return 'zone-ucl';
+          if (rank <= league.ucl + league.uel) return 'zone-uel';
+          if (rank <= league.ucl + league.uel + league.uecl) return 'zone-uecl';
+        } else if (swaps.up > 0 && rank <= swaps.up) return 'zone-ucl';
+        if (swaps.playoff && rank >= swaps.playoff.from && rank <= swaps.playoff.to) return 'zone-uel';
+        if (swaps.down > 0 && rank > rows.length - swaps.down) return 'zone-releg';
+        if (league.playout > 0 && rank === rows.length - league.relegate) return 'zone-playout';
+        return '';
+      };
+      return `
+        <div class="panel standings-panel">
+          <div class="panel-header">
+            <h2>${multi ? escapeHtml(groups[gi].name) : `${flag} ${escapeHtml(league.name)}`}</h2>
+            <span class="panel-meta">${rows.length} kulüp · ${2 * (rows.length - 1)} maç</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table standings">
+              <thead>
+                <tr>
+                  <th>#</th><th>Kulüp</th><th class="num-col">O</th><th class="num-col">G</th><th class="num-col">B</th><th class="num-col">M</th><th class="num-col">AG:YG</th><th class="num-col">Av</th><th>Son 5</th><th class="num-col">P</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((r, idx) => {
+                  const rank = idx + 1;
+                  const isUser = r.clubId === STATE.clubId;
+                  return `
+                    <tr class="${getZone(rank)} ${isUser ? 'user-row' : ''}">
+                      <td class="pos-cell">${rank}</td>
+                      <td><div class="club-cell">${renderCrestSVG(r.club, 22)}<span>${escapeHtml(r.club.name)}</span>${isUser ? '<span class="badge badge-role">SEN</span>' : ''}</div></td>
+                      <td class="num-col">${r.p}</td>
+                      <td class="num-col">${r.w}</td>
+                      <td class="num-col">${r.d}</td>
+                      <td class="num-col">${r.l}</td>
+                      <td class="num-col">${r.gf}:${r.ga}</td>
+                      <td class="num-col">${r.gd > 0 ? '+' + r.gd : r.gd}</td>
+                      <td>${renderFormDots(r.club.form5)}</td>
+                      <td class="num-col"><strong>${r.pts}</strong></td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    };
+
+    const rules = [];
+    if (multi) rules.push(`${groups.length} grup`);
+    if (swaps.up) rules.push(`${multi ? 'her grubun ' : ''}ilk ${swaps.up} takımı doğrudan çıkar`);
+    if (swaps.playoff) rules.push(`${swaps.playoff.from}.–${swaps.playoff.to}. sıralar play-off oynar (${swaps.playoff.spots} bilet)`);
+    if (swaps.down) rules.push(`${multi ? 'her gruptan ' : ''}son ${swaps.down} takım düşer`);
+    // Put the user's group first
+    const order = groups.map((g, i) => i);
+    const mine = groups.findIndex(g => g.clubIds.includes(STATE.clubId));
+    if (mine > 0) { order.splice(mine, 1); order.unshift(mine); }
 
     return `
-      <div class="panel">
-        <div class="panel-header">
-          <h2>${D.BIRTH_NATIONS[countryCode]?.flag || '🌐'} ${escapeHtml(league.name)} — ${D.COUNTRIES[countryCode].name} (${E.getSeasonLabel(STATE)})</h2>
-          <span class="panel-meta">${rows.length} Gerçek Kulüp · Çift Devreli Lig</span>
+      <div class="standings-head">
+        <div>
+          <div class="eyebrow-label">${escapeHtml(D.COUNTRIES[countryCode].name)} · ${E.getSeasonLabel(STATE)}</div>
+          <h2 class="standings-title">${flag} ${escapeHtml(league.name)}</h2>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th><th>Kulüp</th><th class="num-col">O</th><th class="num-col">G</th><th class="num-col">B</th><th class="num-col">M</th><th class="num-col">AG:YG</th><th class="num-col">Av</th><th>Son 5</th><th class="num-col">Puan</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map((r, idx) => {
-                const rank = idx + 1;
-                const isUser = r.clubId === STATE.clubId;
-                return `
-                  <tr class="${getZone(rank)} ${isUser ? 'user-row' : ''}">
-                    <td class="pos-cell">${rank}</td>
-                    <td>
-                      <div class="club-cell">
-                        ${renderCrestSVG(r.club, 26)}
-                        <span>${escapeHtml(r.club.name)}</span>
-                        ${isUser ? '<span class="badge badge-role">SEN</span>' : ''}
-                      </div>
-                    </td>
-                    <td class="num-col">${r.p}</td>
-                    <td class="num-col">${r.w}</td>
-                    <td class="num-col">${r.d}</td>
-                    <td class="num-col">${r.l}</td>
-                    <td class="num-col">${r.gf}:${r.ga}</td>
-                    <td class="num-col">${r.gd > 0 ? '+' + r.gd : r.gd}</td>
-                    <td>${renderFormDots(r.club.form5)}</td>
-                    <td class="num-col"><strong>${r.pts}</strong></td>
-                  </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-        <div class="table-legend">
-          ${legendItems.map(([col, lbl]) => `<span class="legend-item"><span class="legend-dot" style="background:${col}"></span>${lbl}</span>`).join('')}
-        </div>
+        <div class="standings-rules">${totalClubs} kulüp${rules.length ? ' · ' + rules.join(' · ') : ''}</div>
+      </div>
+      <div class="${multi ? 'group-grid' : ''}">${order.map(table).join('')}</div>
+      <div class="table-legend">
+        ${legendItems.map(([col, lbl]) => `<span class="legend-item"><span class="legend-dot" style="background:${col}"></span>${lbl}</span>`).join('')}
       </div>`;
   }
 
@@ -1558,7 +1765,7 @@
       <div class="panel">
         <div class="panel-header">
           <h2>${escapeHtml(bracket.name)}</h2>
-          <span class="panel-meta">${bracket.champion ? `🏆 Şampiyon: ${escapeHtml(bracket.champion.name)}` : escapeHtml(subtitle)}</span>
+          <span class="panel-meta">${bracket.champion ? `Şampiyon: ${escapeHtml(bracket.champion.name)}` : escapeHtml(subtitle)}</span>
         </div>
         <div class="bracket-grid">
           ${bracket.rounds.map(rd => `
@@ -1885,8 +2092,8 @@
             <div class="panel-header"><h2>Kupa Müzesi &amp; Ödüller</h2><span class="panel-meta">${s.trophies.length + s.awards.length} başarı</span></div>
             ${(s.trophies.length || s.awards.length) ? `
               <div class="trophy-grid">
-                ${s.trophies.map(t => `<div class="trophy-card"><span class="trophy-icon">${t.type === 'euro' ? '🌟' : t.type === 'intl' ? '🌍' : '🏆'}</span><div><div class="trophy-name">${escapeHtml(t.name)}</div><div class="trophy-meta">${escapeHtml(t.club)} · ${escapeHtml(t.season)}</div></div></div>`).join('')}
-                ${s.awards.map(a => `<div class="trophy-card"><span class="trophy-icon">🥇</span><div><div class="trophy-name">${escapeHtml(a.name)}</div><div class="trophy-meta">${escapeHtml(a.club)} · ${escapeHtml(a.season)}</div></div></div>`).join('')}
+                ${s.trophies.map(t => `<div class="trophy-card"><span class="trophy-icon">${t.type === 'euro' ? '' : t.type === 'intl' ? '' : ''}</span><div><div class="trophy-name">${escapeHtml(t.name)}</div><div class="trophy-meta">${escapeHtml(t.club)} · ${escapeHtml(t.season)}</div></div></div>`).join('')}
+                ${s.awards.map(a => `<div class="trophy-card"><span class="trophy-icon"></span><div><div class="trophy-name">${escapeHtml(a.name)}</div><div class="trophy-meta">${escapeHtml(a.club)} · ${escapeHtml(a.season)}</div></div></div>`).join('')}
               </div>` : '<div class="empty-state">Müze henüz boş. İlk kupan seni bekliyor!</div>'}
           </div>
           <div class="panel">
@@ -1930,13 +2137,13 @@
       tile('Çalım', sm.dribbles),
       tile('Top Kapma', sm.tackles, `${sm.interceptions} araya girme`),
       tile('Koşu', `${sm.distance.toFixed(0)} km`),
-      tile('Kart', `${sm.yellow}🟨 ${sm.red}🟥`),
+      tile('Kart', `${sm.yellow}${IC.yellow} ${sm.red}${IC.red}`),
       tile('Kulübede Kaldı', sm.benchApps, 'maç'),
       tile('Sakatlık', sm.injuryWeeks, 'hafta')
     ];
     const log = sm.log.slice().reverse();
     const roleLbl = (x) => x.role === 'start' ? (x.off !== null && x.off !== undefined ? `İlk 11 → ${x.off}'` : 'İlk 11')
-      : x.role === 'sub' ? `⬆ ${x.on}'` : x.role === 'bench' ? 'Kulübe' : x.role === 'injured' ? 'Sakat' : '—';
+      : x.role === 'sub' ? `${IC.up} ${x.on}'` : x.role === 'bench' ? 'Kulübe' : x.role === 'injured' ? 'Sakat' : '—';
     return `
       <div class="panel">
         <div class="panel-header">
@@ -1954,7 +2161,7 @@
                     <td>${x.w}</td>
                     <td>${x.home ? '' : '@ '}${escapeHtml(x.opp)}</td>
                     <td class="num-col"><span class="res-chip res-${x.res}">${x.res}</span> ${x.sc}</td>
-                    <td>${roleLbl(x)}${x.motm ? ' ⭐' : ''}${x.rc ? ' 🟥' : x.y ? ' 🟨' : ''}</td>
+                    <td>${roleLbl(x)}${x.motm ? ' <span class="badge badge-manager">MA</span>' : ''}${x.rc ? ' ' + IC.red : x.y ? ' ' + IC.yellow : ''}</td>
                     <td class="num-col">${x.min || '—'}</td>
                     <td class="num-col">${x.g || ''}</td>
                     <td class="num-col">${x.a || ''}</td>
@@ -2062,7 +2269,7 @@
               ${!isMgr ? `
                 <div class="action-row" style="border-color:rgba(245,158,11,0.35);">
                   <div class="action-row-info">
-                    <strong>👔 Futbolculuğu Bırak &amp; Teknik Direktör Ol</strong>
+                    <strong>Futbolculuğu Bırak &amp; Teknik Direktör Ol</strong>
                     <span>26 yaşından itibaren doğrudan Teknik Direktörlüğe geçiş yapabilirsin!</span>
                   </div>
                   <button type="button" class="btn-amber btn-sm" id="btn-to-manager" ${s.player.age < 26 ? 'disabled' : ''}>Geçiş Yap</button>
@@ -2365,11 +2572,11 @@
     const topBtn = document.getElementById('btn-toggle-theme');
     const startBtn = document.getElementById('btn-toggle-theme-start');
     if (topBtn) {
-      topBtn.textContent = t === 'studio' ? '🌙' : '☀️';
+      topBtn.textContent = t === 'studio' ? 'Gece' : 'Gündüz';
       topBtn.title = t === 'studio' ? 'Akşam Slate Temasına Geç' : 'Açık Stüdyo Temasına Geç';
     }
     if (startBtn) {
-      startBtn.textContent = t === 'studio' ? '🌙 Akşam Modu' : '☀️ Açık Stüdyo';
+      startBtn.textContent = t === 'studio' ? 'Gece modu' : 'Gündüz modu';
     }
   }
 

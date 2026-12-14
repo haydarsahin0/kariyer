@@ -14,9 +14,9 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
 
 ## V5 — Detaylı Maç Günü & Sezon İstatistikleri
 
-- **Canlı Maç Ekranı:** "Maça Çık" dediğinde maç dakika dakika akar (×1 / ×2 / ×4 hız, duraklat, sonuca atla). Goller, asistler, kartlar, oyuncu değişiklikleri, sakatlıklar, direkten dönen toplar ve kaleci kurtarışları canlı düşer; **devre arasında** maç durur, ikinci yarıyı sen başlatırsın. Canlı istatistikler (topla oynama, xG, şut, pas…) dakikaya göre dolar. İstersen `📺 Canlı: Kapalı` ile kapatabilirsin.
+- **Canlı Maç Ekranı:** "Maça Çık" dediğinde maç dakika dakika akar (×1 / ×2 / ×4 hız, duraklat, sonuca atla). Goller, asistler, kartlar, oyuncu değişiklikleri, sakatlıklar, direkten dönen toplar ve kaleci kurtarışları canlı düşer; **devre arasında** maç durur, ikinci yarıyı sen başlatırsın. Canlı istatistikler (topla oynama, xG, şut, pas…) dakikaya göre dolar. İstersen `Canlı: Kapalı` ile kapatabilirsin.
 - **İlk 11 / Yedek / Oyuna Sonradan Girme:** Artık sadece "oynadı / oynamadı" yok. İlk 11 başlayabilir, belli bir dakikada oyundan alınabilir, **yedek kulübesinden (çoğunlukla ikinci yarıda) oyuna girebilir**, sakatlanıp çıkabilir ya da kırmızı kartla atılabilirsin. Gol ve asist sadece sahada olduğun dakikalarda gelir. Yorgunluk yüksekse hoca rotasyon yapar. Maç öncesi **Beklenen Rol** (ilk 11 ihtimali) gösterilir.
-- **Detaylı Maç Raporu:** ⏱ Maç Akışı (ev/deplasman ayrık zaman çizelgesi + devre arası), 📊 İstatistikler (14 takım istatistiği), ⭐ Performansım (puan, dakika şeridi, şut, xG, pas isabeti, kilit pas, çalım, top kapma, hava topu, koşu mesafesi; kaleciyse kurtarış), 👥 Kadrolar & Puanlar (iki takımın ilk 11'i, oyuna girenler, kullanılmayan yedekler ve herkesin maç puanı, maçın adamı).
+- **Detaylı Maç Raporu:** Maç Akışı (ev/deplasman ayrık zaman çizelgesi + devre arası), İstatistikler (14 takım istatistiği), Performansım (puan, dakika şeridi, şut, xG, pas isabeti, kilit pas, çalım, top kapma, hava topu, koşu mesafesi; kaleciyse kurtarış), Kadrolar & Puanlar (iki takımın ilk 11'i, oyuna girenler, kullanılmayan yedekler ve herkesin maç puanı, maçın adamı).
 - **Anlık Durum'da Sezon Kartı:** Bu sezon kaç maç (ilk 11 / yedekten), kaç dakika, gol, asist, ortalama puan, dk/gol, G+A/90, kartlar ve son 5 maç puanın.
 - **Profil'de Sezon Detayı & Maç Kütüğü:** Tüm sezon istatistikleri ve hafta hafta maç listesi (rakip, skor, rol, dakika, gol, asist, puan). Kariyer kütüğüne dakika sütunu eklendi.
 - Eski kayıtlar çalışmaya devam eder (önceki maçların dakikası maç başı ~82 dk olarak tahmin edilir).
@@ -33,11 +33,37 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
 - **Sözleşmeler:** Haziran'da imzalanan sözleşme yeni sezona girerken 1 yıl kaybetmiyor. Biten sözleşme artık sessizce uzamıyor: masada teklif varsa serbest transfer olursun, hoca güveniyorsa 1 yıllık kısa uzatma alırsın, güvenmiyorsa serbest kalıp yurt içinde başka kulübe gidersin. Yaz teklifleri 4. haftaya kadar masada kalır.
 - **Diğer:** Maç puanı enflasyonu giderildi (alt ligde her sezon "Yılın Oyuncusu" olunmuyor). 31 yaş üstü düşüş her yaz uygulanıyor ve piyasa değerin yaşa göre güncelleniyor. Kovulan teknik direktör kendi ülkesinin alt liginden iş bulur. TD teklifleri de ülke/itibar/dil mantığıyla geliyor.
 
+## V6 — Kulüp İçi, Gerçek 2026/27 Türkiye Ligleri & Yeni Arayüz
+
+### Kulüp İçi (rastgele soru pencereleri kaldırıldı)
+- Rastgele açılan olay soruları yerine **Kulüp İçi** sekmesi geldi. Futbolcuyken **Teknik Direktör, Başkan, Takım Kaptanı ve Menajer/Danışman**, teknik direktörken **Başkan, Takım Kaptanı ve Yardımcı Antrenör** seninle konuşur. Ne zaman ve ne konuştukları senin durumuna bağlı: yedeğe düşmek, form patlaması, kırmızı kart, sakatlık ve dönüş, yorgunluk, az süre almak, hoca değişikliği, sözleşmenin bitmesi, kaptanlık, dil uyumu, takımın kötü gidişi, transfer dönemi, sezon başı hedefi ve sezon sonu değerlendirmesi.
+- Her mesajın 2–3 cevabı var ve her cevabın **gerçek bir etkisi** var: hoca güveni, yönetim ve soyunma odası ilişkisi, moral, form, yorgunluk, taraftar, medya, maaş, sözleşme yılı, kiralık isteği, bir sonraki maçta ilk 11 şansı, takım ruhu (takımın maç gücüne katkı) ve yönetimden bütçe. Cevaplanmayan konular birkaç hafta sonra kapanır. Bunun da sonucu olur.
+- Sen de konu açabilirsin: hocaya rolünü, süre almayı, dinlenmeyi sor ya da ekstra idman iste; yönetimle sözleşme, kiralık veya transfer listesini konuş; kaptanla takım konuşması ya da takım yemeği yap; menajerine piyasayı sor. Her konunun bekleme süresi var.
+- **Yönetim ve Soyunma Odası ilişkisi** ayrı ayrı tutulur ve zamanla ortalamaya döner. İlişki ilk 11 kararını ve teklifleri etkiler.
+- **Sezon hedefleri:** sezon başında kişisel hedefin (ör. en az 13 maçta ilk 11) ve kulübün hedefi belirlenir. Sezon sonunda tutup tutmadığına göre ödül ya da ceza gelir. Yönetime verdiğin sözler de hesaba katılır.
+
+### Gerçek 2026/27 Türkiye lig yapısı
+- **Süper Lig (18):** Amedspor, Erzurumspor FK ve Çorum FK yükseldi. **TFF 1. Lig (20):** Bursaspor, Batman Petrolspor, Mardin 1969 Spor, Muğlaspor gibi yükselen takımlar ile. 2 direkt terfi, 3.–6. arası play-off (1 takım), 3 küme düşme.
+- **TFF 2. Lig gruplu:** Beyaz Grup (18) ve Kırmızı Grup (17). Her grupta 1 direkt terfi, 2.–5. arası play-off ve 3 küme düşme.
+- **TFF 3. Lig:** 3 grup × 18 takım. Grup lideri çıkar, play-off'larla 3 takım daha yükselir, her gruptan 2 takım düşer. **Bölgesel Amatör Lig:** 3 grup × 12 takım. BAL grup listeleri gerçek ligi temsil eden yaklaşık listelerdir.
+- Gruplu ligler puan durumunda grup grup gösterilir (senin grubun en üstte), play-off ve düşme bölgeleri işaretlenir. Fikstür grup içinde oynanır. Terfi, play-off ve düşme sonrası gruplar yeniden dengelenir.
+- Mevcut kayıtlar eski lig yapısıyla devam eder. Yeni lig yapısı **yeni kariyerlerde** geçerli.
+
+### Oyun derinliği
+- **Kupa maçları gerçek maç:** Ulusal kupa ve Avrupa eşleşmelerinde artık sen de sahaya çıkıyorsun. Canlı maç, rapor ve puanın oluşuyor. Önceden kupa maçları arka planda sonuçlanıyordu.
+- İlk 11 kararına soyunma odası ilişkisi eklendi. Kulüp İçi kararları da bir sonraki maçtaki rolünü etkiler.
+- Takım ruhu (takım konuşması/yemeği, iyi yönetilen krizler) birkaç hafta boyunca takımın maç gücünü artırır.
+
+### Yeni arayüz
+- Yuvarlak köşeli, gölgeli ve emojili kart görünümü kaldırıldı. Yerine maç programı/gazete spor sayfası tarzı bir tasarım geldi: Barlow Condensed başlıklar, koyu üst bant, sarı vurgu, düz çizgili paneller, ikon seti ve sıkı tablolar.
+- **Gündüz** (kağıt) ve **Gece** temaları. Mobil uyumlu.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti
-- `styles.css` — Karanlık modlu spor yayıncılığı & FM Oyuncu Kartı arayüzü
+- `styles.css` — Gündüz/Gece temalı maç programı tarzı arayüz & FM Oyuncu Kartı
 - `world_db.js` — 23 ülke, 80 lig (5. lige kadar), 1.180 gerçek kulüp, logo eşlemeleri ve 5.381 gerçek futbolcu
 - `data.js` — 73 doğum ülkesi, 36 FM özelliği (1–20), rol/görev şablonları, 10 dil, taktikler, finans kalemleri ve 69 bağlamsal olay
-- `engine.js` — Hafta hafta fikstür/maç simülasyonu, terfi/düşme, 1–20 FM özellik gelişimi, pazarlık ve TD motoru
+- `engine.js` — Hafta hafta fikstür/maç simülasyonu, gruplu ligler, play-off, terfi/düşme, kupa maçları, 1–20 FM özellik gelişimi, pazarlık ve TD motoru
+- `talks.js` — Kulüp İçi konuşma sistemi (hoca, başkan, kaptan, menajer; sezon hedefleri, ilişki ve takım ruhu)
 - `ui.js` — Gerçek logo yükleyici, FM 1–20 Oyuncu Kartı & SVG saha haritası, Maç Günü Hero kartı, canlı skorboard, turnuva ağaçları ve kayıt yöneticisi
