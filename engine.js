@@ -94,7 +94,8 @@
   function estimateAnnualSalary(ovr, tier, countryCode) {
     const coeff = (D.COUNTRIES[countryCode]?.uefaCoeff || 0.95);
     let base = 18000;
-    if (tier >= 4) base = 9000 + Math.max(0, ovr - 52) * 1800;
+    if (tier >= 5) base = 6500 + Math.max(0, ovr - 50) * 1100;
+    else if (tier === 4) base = 9000 + Math.max(0, ovr - 52) * 1800;
     else if (tier === 3) base = 14000 + Math.max(0, ovr - 55) * 2600;
     else if (tier === 2) base = 52000 + Math.max(0, ovr - 60) * 14500;
     else {
@@ -103,28 +104,170 @@
       else if (ovr < 84) base = 2100000 + (ovr - 78) * 650000;
       else base = 6200000 + (ovr - 84) * 1250000;
     }
-    return Math.max(8500, Math.round((base * coeff * rand(0.88, 1.14)) / 500) * 500);
+    return Math.max(6000, Math.round((base * coeff * rand(0.88, 1.14)) / 500) * 500);
   }
 
   function estimateMarketValue(ovr, age, tier, countryCode) {
     const coeff = (D.COUNTRIES[countryCode]?.uefaCoeff || 0.95);
     let base = 35000;
-    if (ovr < 63) base = 38000 + Math.max(0, ovr - 53) * 19000;
+    if (ovr < 63) base = 32000 + Math.max(0, ovr - 51) * 18000;
     else if (ovr < 70) base = 220000 + (ovr - 63) * 145000;
     else if (ovr < 76) base = 1300000 + (ovr - 70) * 850000;
     else if (ovr < 82) base = 7000000 + (ovr - 76) * 3600000;
     else base = 30000000 + (ovr - 82) * 11500000;
 
     let ageMod = 1.0;
-    if (age <= 21) ageMod = 1.30;
+    if (age <= 21) ageMod = 1.32;
     else if (age <= 25) ageMod = 1.18;
     else if (age <= 28) ageMod = 1.0;
     else if (age <= 31) ageMod = 0.68;
     else if (age <= 34) ageMod = 0.35;
     else ageMod = 0.14;
 
-    const tierMod = tier === 1 ? 1.12 : tier === 2 ? 0.85 : tier === 3 ? 0.62 : 0.45;
-    return Math.max(15000, Math.round((base * ageMod * tierMod * coeff) / 5000) * 5000);
+    const tierMod = tier === 1 ? 1.12 : tier === 2 ? 0.85 : tier === 3 ? 0.62 : tier === 4 ? 0.45 : 0.32;
+    return Math.max(10000, Math.round((base * ageMod * tierMod * coeff) / 5000) * 5000);
+  }
+
+  /* -------------------- FOOTBALL MANAGER 1-20 ATTRIBUTE ENGINE -------------------- */
+  function hashSeed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0);
+  }
+
+  function seededRng(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function generateFMAttrs(pos, ovr, seedStr = null) {
+    const rng = seedStr ? seededRng(hashSeed(seedStr)) : Math.random;
+    const rInt = (a, b) => Math.floor(rng() * (b - a + 1)) + a;
+
+    // Convert 50..94 OVR smoothly to FM 1..20 core scale (~9.5 at 55 OVR, ~13 at 72 OVR, ~17 at 88 OVR)
+    const core = clamp((ovr - 24) / 3.85, 6.5, 18.8);
+    const roles = D.FM_ROLES[pos] || D.FM_ROLES.CM;
+    const primaryRole = roles[0];
+    const keySet = new Set(primaryRole.key);
+    const prefSet = new Set(primaryRole.pref);
+
+    const out = {};
+    const allLists = [...D.FM_ATTRS.technical, ...D.FM_ATTRS.mental, ...D.FM_ATTRS.physical];
+    for (const [k] of allLists) {
+      let val;
+      if (keySet.has(k)) {
+        val = Math.round(core + rInt(-1, 2));
+      } else if (prefSet.has(k)) {
+        val = Math.round(core - 1.2 + rInt(-2, 2));
+      } else {
+        // Non-position skills (e.g. Tackling/Marking for a Striker, Finishing for a CB)
+        const isDefStat = k === 'marking' || k === 'tackling' || k === 'positioning';
+        const isAttStat = k === 'finishing' || k === 'crossing' || k === 'flair' || k === 'offTheBall';
+        const isPhys = D.FM_ATTRS.physical.some(x => x[0] === k);
+        if (pos === 'ST' && isDefStat) val = rInt(3, 8);
+        else if (pos === 'CB' && isAttStat) val = rInt(4, 9);
+        else if (isPhys) val = Math.round(core - 1.5 + rInt(-2, 2));
+        else val = Math.round(core - 3.2 + rInt(-3, 2));
+      }
+      out[k] = clamp(val, 2, 20);
+    }
+    return out;
+  }
+
+  function calcRoleStars(pos, fmAttrs, role) {
+    if (!fmAttrs || !role) return 3.0;
+    const kSum = role.key.reduce((s, k) => s + (fmAttrs[k] || 10), 0);
+    const pSum = role.pref.reduce((s, k) => s + (fmAttrs[k] || 10), 0);
+    const avg = (kSum * 1.4 + pSum * 0.9) / (role.key.length * 1.4 + role.pref.length * 0.9);
+    // Map FM avg 6..18 to 1.0..5.0 stars in 0.5 increments
+    const raw = clamp(1.0 + ((avg - 6.5) / 10.5) * 4.0, 1.0, 5.0);
+    return Math.round(raw * 2) / 2;
+  }
+
+  function generateBioMeta(pos, age, seedStr = null) {
+    const rng = seedStr ? seededRng(hashSeed(seedStr + '_bio')) : Math.random;
+    const rInt = (a, b) => Math.floor(rng() * (b - a + 1)) + a;
+    const hRange = pos === 'GK' ? [186, 198] : pos === 'CB' ? [183, 195] : pos === 'ST' ? [177, 194] : pos === 'W' || pos === 'CAM' ? [168, 183] : [174, 188];
+    const heightCm = rInt(hRange[0], hRange[1]);
+    const weightKg = Math.round(heightCm - 105 + rInt(-4, 6) - (age <= 17 ? 3 : 0));
+    const footRoll = rng();
+    const foot = footRoll < 0.68 ? 'Sağ Ayak' : footRoll < 0.91 ? 'Sol Ayak' : 'İki Ayak';
+    const secMap = { GK: null, CB: 'CDM', FB: 'W', CDM: 'CM', CM: 'CAM', CAM: 'W', W: 'ST', ST: 'W' };
+    const day = String(rInt(1, 28)).padStart(2, '0');
+    const mon = String(rInt(1, 12)).padStart(2, '0');
+    const birthYear = 2026 - age;
+    const personality = D.PERSONALITIES[rInt(0, D.PERSONALITIES.length - 1)];
+    return { heightCm, weightKg, foot, secondaryPos: secMap[pos], birthDate: `${day}/${mon}/${birthYear}`, personality };
+  }
+
+  function ensurePlayerFM(state) {
+    const p = state.player;
+    if (!p) return;
+    if (!p.fmAttrs) p.fmAttrs = generateFMAttrs(p.pos, p.ovr);
+    if (!p.heightCm) Object.assign(p, generateBioMeta(p.pos, p.age));
+    if (!p.preferredRoleId) p.preferredRoleId = (D.FM_ROLES[p.pos]?.[0]?.id) || 'af';
+    if (p.sharpness === undefined) p.sharpness = 72;
+    if (p.tacticalFit === undefined) p.tacticalFit = 68;
+    if (p.discipline === undefined) p.discipline = 74;
+    if (p.mediaRep === undefined) p.mediaRep = 52;
+    if (!p.trainingIntensity) p.trainingIntensity = 'normal';
+    if (p.careerTotals.u21Caps === undefined) { p.careerTotals.u21Caps = 0; p.careerTotals.u21Goals = 0; }
+  }
+
+  function syncFMAttrsOnGrowth(p, summaryKey, delta) {
+    if (!p.fmAttrs) return;
+    const map = {
+      pace: ['pace', 'acceleration', 'agility'],
+      dribbling: ['dribbling', 'firstTouch', 'technique', 'flair'],
+      passing: ['passing', 'vision', 'crossing', 'teamwork'],
+      finishing: ['finishing', 'longShots', 'heading', 'offTheBall', 'composure'],
+      physical: ['strength', 'stamina', 'jumping', 'balance', 'naturalFitness'],
+      setPieces: ['freeKick', 'penalty', 'corners', 'longThrows'],
+      mental: ['decisions', 'anticipation', 'concentration', 'determination', 'leadership', 'positioning', 'workRate']
+    };
+    const targets = map[summaryKey] || ['technique'];
+    const k = pick(targets);
+    p.fmAttrs[k] = clamp((p.fmAttrs[k] || 10) + (delta > 0 ? 1 : -1), 2, 20);
+  }
+
+  function buildInspectablePlayer(pl, club) {
+    const seed = `${pl.name}_${pl.pos}_${pl.ovr}`;
+    const fmAttrs = pl.fmAttrs || generateFMAttrs(pl.pos, pl.ovr, seed);
+    const bio = generateBioMeta(pl.pos, pl.age, seed);
+    const roles = D.FM_ROLES[pl.pos] || D.FM_ROLES.CM;
+    const roleRatings = roles.map(r => ({ ...r, stars: calcRoleStars(pl.pos, fmAttrs, r) })).sort((a, b) => b.stars - a.stars);
+    return {
+      name: pl.name,
+      nat: pl.nat || club?.country || 'TR',
+      pos: pl.pos,
+      secondaryPos: bio.secondaryPos,
+      age: pl.age,
+      ovr: pl.ovr,
+      birthDate: bio.birthDate,
+      heightCm: bio.heightCm,
+      weightKg: bio.weightKg,
+      foot: bio.foot,
+      personality: bio.personality,
+      salary: pl.salary || estimateAnnualSalary(pl.ovr, club?.tier || 2, club?.country || 'TR'),
+      value: pl.value || pl.fee || estimateMarketValue(pl.ovr, pl.age, club?.tier || 2, club?.country || 'TR'),
+      contractYears: pl.contractYears || 2,
+      clubName: club?.name || pl.sourceClub || '—',
+      clubMeta: club || null,
+      isCaptain: !!pl.isCaptain,
+      isReal: !!pl.isReal,
+      fmAttrs,
+      roleRatings,
+      intlCaps: pl.ovr >= 78 ? Math.max(0, (pl.age - 19) * 4) : 0,
+      intlGoals: pl.ovr >= 78 && (pl.pos === 'ST' || pl.pos === 'W') ? Math.max(0, (pl.age - 19) * 2) : 0,
+      u21Caps: pl.age >= 18 ? (hashSeed(seed) % 9) : 0,
+      u21Goals: pl.pos === 'ST' ? (hashSeed(seed) % 4) : 0
+    };
   }
 
   function poissonSample(lambda) {
@@ -427,17 +570,23 @@
     else languages.EN = 4;
     if (birthNation.lang !== 'EN' && Math.random() < 0.45) languages.EN = 1;
 
-    // Player attributes (56-62 realistic lower-league start)
+    // Player attributes (realistic by age: 16y -> 52-57, 17y -> 54-60, 18-19y -> 56-62)
     const pos = opts.position || 'CAM';
-    const age = mode === 'player' ? (parseInt(opts.age, 10) || 18) : (parseInt(opts.managerAge, 10) || 36);
+    const age = mode === 'player' ? clamp(parseInt(opts.age, 10) || 17, 16, 19) : (parseInt(opts.managerAge, 10) || 36);
+    const minStartOvr = age === 16 ? 52 : age === 17 ? 54 : 56;
+    const maxStartOvr = age === 16 ? 57 : age === 17 ? 60 : 62;
     const baseAttrs = {};
     const weights = D.POSITIONS[pos].weights;
     for (const k of Object.keys(D.ATTR_LABELS)) {
-      baseAttrs[k] = clamp(Math.round(53 + weights[k] * 32 + randInt(-5, 6)), 44, 70);
+      baseAttrs[k] = clamp(Math.round((minStartOvr - 3) + weights[k] * 30 + randInt(-5, 6)), 40, 70);
     }
     let startOvr = calcOvr(pos, baseAttrs);
-    while (startOvr < 56) { baseAttrs.passing++; baseAttrs.physical++; baseAttrs.mental++; startOvr = calcOvr(pos, baseAttrs); }
-    while (startOvr > 62) { baseAttrs.pace--; baseAttrs.finishing--; baseAttrs.dribbling--; startOvr = calcOvr(pos, baseAttrs); }
+    while (startOvr < minStartOvr) { baseAttrs.passing++; baseAttrs.physical++; baseAttrs.mental++; startOvr = calcOvr(pos, baseAttrs); }
+    while (startOvr > maxStartOvr) { baseAttrs.pace--; baseAttrs.finishing--; baseAttrs.dribbling--; startOvr = calcOvr(pos, baseAttrs); }
+
+    const fmAttrs = generateFMAttrs(pos, startOvr);
+    const bioMeta = generateBioMeta(pos, age);
+    const preferredRoleId = D.FM_ROLES[pos]?.[0]?.id || 'af';
 
     // Hidden Realistic Potential Ceiling
     const potRoll = Math.random();
@@ -479,19 +628,23 @@
       matchApproach: 'balanced', // 'attack' | 'balanced' | 'control'
 
       player: {
-        pos, age, ovr: startOvr, attrs: baseAttrs,
+        pos, age, ovr: startOvr, attrs: baseAttrs, fmAttrs, preferredRoleId,
+        ...bioMeta,
         hiddenPotential, potRangeLabel: `${potMin}–${potMax}`, archetype,
         traits: { injuryProneness: Number(rand(0.75, 1.35).toFixed(2)), bigMatch: randInt(45, 90), adaptability: randInt(45, 90) },
         form: randInt(58, 68), morale: randInt(68, 78), fatigue: randInt(10, 20),
         trust: randInt(54, 66), fans: randInt(52, 64),
+        sharpness: randInt(62, 74), tacticalFit: randInt(58, 72),
+        discipline: randInt(66, 84), mediaRep: randInt(42, 58),
         salary: annualSalary, contractYears: randInt(2, 3),
         value: estimateMarketValue(startOvr, age, startClubDyn.t, startClubMeta.country),
         isCaptain: false, benchPenalty: 0, justPromotedOrJumped: false,
         transferDemand: false, nationalPenalty: false, isNationalRegular: false,
         injuryWeeksLeft: 0, injuryName: '',
         trainingFocus: 'balanced',
+        trainingIntensity: 'normal',
         seasonStats: { apps: 0, goals: 0, assists: 0, ratingSum: 0, ratingCount: 0, yellow: 0, red: 0, injuryWeeks: 0, motm: 0 },
-        careerTotals: { apps: 0, goals: 0, assists: 0, intlCaps: 0, intlGoals: 0 },
+        careerTotals: { apps: 0, goals: 0, assists: 0, intlCaps: 0, intlGoals: 0, u21Caps: 0, u21Goals: 0 },
         injuryHistory: []
       },
 
@@ -984,6 +1137,7 @@
     if (p.injuryWeeksLeft > 0) {
       p.injuryWeeksLeft--;
       p.fatigue = clamp(p.fatigue - 12, 5, 95);
+      p.sharpness = clamp((p.sharpness ?? 70) - 6, 20, 100);
       const recNote = p.injuryWeeksLeft === 0 ? 'Sakatlığın tamamen iyileşti, haftaya sahadasın!' : `Kalan iyileşme süresi: ${p.injuryWeeksLeft} hafta.`;
       if (p.injuryWeeksLeft === 0) p.injuryName = '';
       state.lastMatch = {
@@ -1002,6 +1156,7 @@
 
     if (!played) {
       p.fatigue = clamp(p.fatigue - 7, 5, 95);
+      p.sharpness = clamp((p.sharpness ?? 70) - 5, 20, 100);
       p.morale = clamp(p.morale - 2, 15, 99);
       if (p.benchPenalty > 0) p.benchPenalty = Math.max(0, p.benchPenalty - 0.5);
       state.lastMatch = {
@@ -1025,10 +1180,13 @@
 
     const winBonus = myGoals > oppGoals ? 0.45 : myGoals === oppGoals ? 0.1 : -0.35;
     const shockPen = p.justPromotedOrJumped ? -0.40 : 0;
+    const sharpMod = ((p.sharpness ?? 70) - 65) * 0.008;
+    const tacFitMod = ((p.tacticalFit ?? 68) - 65) * 0.006;
     const contribBonus = pGoals * 0.75 + pAssists * 0.45 + (p.pos === 'GK' && oppGoals === 0 ? 0.75 : 0);
-    const rating = clamp(Number((6.45 + winBonus + contribBonus + (p.ovr - opp.strength) * 0.03 + shockPen + rand(-0.65, 0.65)).toFixed(1)), 4.9, 9.8);
-    const yellow = Math.random() < 0.13 ? 1 : 0;
-    const red = Math.random() < 0.015 ? 1 : 0;
+    const rating = clamp(Number((6.45 + winBonus + contribBonus + sharpMod + tacFitMod + (p.ovr - opp.strength) * 0.03 + shockPen + rand(-0.65, 0.65)).toFixed(1)), 4.9, 9.8);
+    const discMod = clamp(1.35 - (p.discipline ?? 74) * 0.006, 0.65, 1.35);
+    const yellow = Math.random() < 0.13 * discMod ? 1 : 0;
+    const red = Math.random() < 0.015 * discMod ? 1 : 0;
     const motm = rating >= 8.2 && myGoals >= oppGoals;
 
     p.seasonStats.apps++;
@@ -1044,18 +1202,30 @@
     p.careerTotals.goals += pGoals;
     p.careerTotals.assists += pAssists;
 
-    // Weekly Fatigue, Form, Trust & Micro-Evolution!
+    // U21 National Team call-ups for 16-21 age talents during international windows!
+    if (p.age <= 21 && p.ovr >= 58 && state.week % 11 === 0 && Math.random() < 0.62) {
+      p.careerTotals.u21Caps = (p.careerTotals.u21Caps || 0) + 1;
+      const u21G = (p.pos === 'ST' || p.pos === 'W' || p.pos === 'CAM') && Math.random() < 0.35 ? 1 : 0;
+      p.careerTotals.u21Goals = (p.careerTotals.u21Goals || 0) + u21G;
+      p.mediaRep = clamp((p.mediaRep || 50) + 2, 10, 99);
+    }
+
+    // Weekly Fatigue, Form, Sharpness, Tactical Familiarity, Trust & Micro-Evolution!
     const focus = D.TRAINING_FOCUSES.find(f => f.id === p.trainingFocus) || D.TRAINING_FOCUSES[0];
+    const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
     const staffHelp = (state.life.staff.nutrition ? -2 : 0) + (state.life.staff.physio ? -2 : 0);
     const appFat = state.matchApproach === 'attack' ? 3 : state.matchApproach === 'control' ? -2 : 0;
-    p.fatigue = clamp(p.fatigue + Math.round(focus.fatigueDelta * 0.25) + 4 + appFat + staffHelp, 5, 96);
+    p.fatigue = clamp(p.fatigue + Math.round(focus.fatigueDelta * 0.25) + 4 + appFat + intensity.fatigueMod + staffHelp, 5, 96);
+    p.sharpness = clamp((p.sharpness ?? 70) + 6, 20, 100);
+    p.tacticalFit = clamp((p.tacticalFit ?? 68) + 3, 25, 100);
     p.form = clamp(Math.round(p.form + (rating - 6.6) * 4.2), 25, 98);
     p.trust = clamp(Math.round(p.trust + (rating - 6.55) * 3.0 - red * 8), 15, 99);
     p.fans = clamp(Math.round(p.fans + (rating - 6.6) * 2.4 + pGoals * 1.6), 15, 99);
+    p.mediaRep = clamp(Math.round((p.mediaRep ?? 52) + (motm ? 3 : rating >= 7.5 ? 1 : rating <= 5.7 ? -2 : 0)), 10, 99);
     if (p.justPromotedOrJumped && p.seasonStats.apps >= 6) p.justPromotedOrJumped = false;
 
-    // Weekly injury check (small per-week probability so ~1-2 injuries per 2-3 seasons, higher when fatigued!)
-    let injChance = 0.014 * focus.injuryMod * p.traits.injuryProneness;
+    // Weekly injury check
+    let injChance = 0.014 * focus.injuryMod * intensity.injuryMod * p.traits.injuryProneness;
     if (p.fatigue > 68) injChance *= 2.0;
     if (p.fatigue > 84) injChance *= 2.2;
     if (state.life.staff.physio) injChance *= 0.68;
@@ -1196,22 +1366,25 @@
 
   function evolvePlayerQuarterly(state, recentRating, focus) {
     const p = state.player;
+    ensurePlayerFM(state);
     const gapToPot = p.hiddenPotential - p.ovr;
     const allAttrs = Object.keys(D.ATTR_LABELS);
     const posWeights = D.POSITIONS[p.pos].weights;
     const weightedAttrs = allAttrs.slice().sort((a, b) => posWeights[b] - posWeights[a]).slice(0, 4);
+    const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
 
     if (p.age <= 28 && gapToPot > 0) {
       const ratingFactor = clamp(0.65 + (recentRating - 6.35) * 0.55, 0.35, 1.45);
-      const ageFactor = p.age <= 21 ? 1.25 : p.age <= 24 ? 1.0 : 0.62;
+      const ageFactor = p.age <= 18 ? 1.38 : p.age <= 21 ? 1.25 : p.age <= 24 ? 1.0 : 0.62;
       const staffFactor = (state.life.staff.fitness ? 1.18 : 1.0) * (state.life.staff.nutrition ? 1.06 : 1.0);
-      const pts = Math.max(0, Math.round(clamp(gapToPot * 0.17, 0.6, 4.2) * ratingFactor * ageFactor * staffFactor * rand(0.75, 1.25)));
+      const pts = Math.max(0, Math.round(clamp(gapToPot * 0.17, 0.6, 4.2) * ratingFactor * ageFactor * staffFactor * intensity.growthMod * rand(0.75, 1.25)));
       for (let i = 0; i < pts; i++) {
         const r = Math.random();
         const k = r < 0.48 ? pick(focus.attrs) : r < 0.84 ? pick(weightedAttrs) : pick(allAttrs);
         if (p.attrs[k] < 96) {
           p.attrs[k]++;
           if (calcOvr(p.pos, p.attrs) > p.hiddenPotential) { p.attrs[k]--; break; }
+          syncFMAttrsOnGrowth(p, k, 1);
         }
       }
     } else if (p.age >= 30) {
@@ -1221,6 +1394,7 @@
       if (Math.random() < decProb) {
         const k = pick(p.age >= 33 ? ['pace', 'physical', 'dribbling'] : ['pace', 'physical']);
         p.attrs[k] = clamp(p.attrs[k] - 1, 35, 95);
+        syncFMAttrsOnGrowth(p, k, -1);
       }
     }
 
@@ -1261,6 +1435,7 @@
     if (state.mode === 'player' && clubId === state.clubId) {
       const fits = newTac.favoredPos.includes(state.player.pos);
       state.player.trust = clamp(fits ? 58 : 42, 20, 85);
+      state.player.tacticalFit = clamp((state.player.tacticalFit ?? 68) - 15, 25, 100);
       addFeed(state, {
         title: `Hoca Değişikliği: ${dyn.m.name} Görevde!`,
         body: `${meta.name}, ${oldName} ile yollarını ayırdı ve ${dyn.m.name} (${newTac.name}) ile anlaştı. ${fits ? 'Mevkin yeni sisteme uyumlu!' : 'Yeni diziliş senin asıl mevkini zorluyor.'}`,
@@ -1846,6 +2021,7 @@
       if (offer.type === 'renewal') { p.trust = clamp(p.trust + 10, 20, 99); p.fans = clamp(p.fans + 10, 20, 99); }
       else {
         p.trust = offer.startTrust; p.fans = 56; p.isCaptain = false; p.transferDemand = false;
+        p.tacticalFit = clamp((p.tacticalFit ?? 68) - 20, 25, 100);
         p.justPromotedOrJumped = offer.upperLeagueShockWarning || (oldClub.tier - newClub.tier >= 2);
         state.squad = buildRealClubSquad(newClub);
       }
@@ -2109,6 +2285,7 @@
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       parsed.slot = slot;
+      ensurePlayerFM(parsed);
       return parsed;
     } catch { return null; }
   }
@@ -2143,6 +2320,7 @@
     const parsed = JSON.parse(jsonText);
     if (!parsed || !parsed.world || !parsed.clubId || parsed.version !== 2) throw new Error('Geçersiz veya eski sürüm Kariyer 27 kayıt dosyası.');
     parsed.slot = targetSlot;
+    ensurePlayerFM(parsed);
     saveToSlot(parsed);
     return parsed;
   }
@@ -2154,6 +2332,7 @@
     getNextMatchInfo, getUpcomingFixtures,
     getSortedTable, getClubLeagueRank, getUserLeagueRank,
     formatEuro, formatEuroFull, randomPersonName,
+    generateFMAttrs, calcRoleStars, buildInspectablePlayer, ensurePlayerFM,
     createNewCareer, advanceWeek, quickSimWeeks,
     resolveEventChoice, negotiateOffer, acceptOffer,
     takeLanguageCourse, buyInvestment, togglePersonalStaff, changeAgent,

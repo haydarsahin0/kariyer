@@ -1975,3 +1975,282 @@ table.data-table tr.user-row td {
   .fixture-strip { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* ==========================================================================
+   V3 — AUTHENTIC FOOTBALL MANAGER 1-20 PLAYER PROFILE CARD
+   ========================================================================== */
+
+.modal-box.modal-wide {
+  max-width: 980px;
+}
+
+.fm-card {
+  background: #10151d;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.fm-header {
+  display: grid;
+  grid-template-columns: 1.25fr 1.1fr 0.85fr;
+  gap: 14px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #161e29 0%, #111822 100%);
+  border-bottom: 1px solid var(--border-subtle);
+  align-items: center;
+}
+
+.fm-bio {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fm-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.fm-name {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.fm-subline {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.fm-contract {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 14px;
+  border-left: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.fm-contract-info {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.fm-contract-info strong {
+  color: var(--text-primary);
+}
+
+.fm-ability-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  text-align: right;
+}
+
+.fm-ovr-chip {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.fm-stars {
+  color: var(--amber);
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+
+.fm-body {
+  display: grid;
+  grid-template-columns: 235px 1fr 1fr 1fr;
+  gap: 14px;
+  padding: 16px 18px 20px;
+  align-items: start;
+}
+
+.fm-col-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.fm-pitch-box {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.fm-pitch-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 5px;
+}
+
+.fm-role-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fm-role-btn {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fm-role-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.fm-role-btn.active {
+  border-color: var(--accent);
+  background: rgba(16, 185, 129, 0.11);
+}
+
+.fm-role-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.fm-role-stars {
+  font-size: 11.5px;
+  color: var(--amber);
+  letter-spacing: 0.5px;
+}
+
+.fm-legend {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.fm-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fm-attr-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fm-attr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border-left: 3px solid transparent;
+  font-size: 12.5px;
+}
+
+.fm-attr-row.hl-key {
+  background: rgba(16, 185, 129, 0.14);
+  border-left-color: #10b981;
+}
+
+.fm-attr-row.hl-pref {
+  background: rgba(56, 189, 248, 0.12);
+  border-left-color: #38bdf8;
+}
+
+.fm-attr-lbl {
+  color: #d6dfe9;
+  font-weight: 500;
+}
+
+.fm-attr-num {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 13px;
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-v-elite { color: #22c55e; }
+.fm-v-good  { color: #eab308; }
+.fm-v-avg   { color: #cbd5e1; }
+.fm-v-low   { color: #64748b; }
+
+.fm-phys-meta {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.fm-phys-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.fm-phys-row span:first-child { color: var(--text-muted); }
+.fm-phys-row span:last-child { font-weight: 700; color: var(--text-primary); }
+
+.player-click-link {
+  color: var(--text-primary);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.25);
+  padding: 0;
+  border-radius: 0;
+}
+.player-click-link:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+@media (max-width: 1040px) {
+  .fm-header { grid-template-columns: 1fr; }
+  .fm-contract { border-left: none; border-right: none; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); padding: 10px 0; }
+  .fm-ability-box { align-items: flex-start; text-align: left; }
+  .fm-body { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 640px) {
+  .fm-body { grid-template-columns: 1fr; }
+}
+
+

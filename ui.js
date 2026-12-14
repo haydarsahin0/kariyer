@@ -102,14 +102,16 @@
     setTimeout(() => { el.remove(); }, 3800);
   }
 
-  function openModal(title, bodyHtml, footerHtml = '') {
+  function openModal(title, bodyHtml, footerHtml = '', wide = false) {
     document.getElementById('modal-title').textContent = title;
     document.getElementById('modal-body').innerHTML = bodyHtml;
     document.getElementById('modal-footer').innerHTML = footerHtml;
+    document.getElementById('modal-box').classList.toggle('modal-wide', !!wide);
     document.getElementById('modal-backdrop').classList.remove('hidden');
   }
 
   function closeModal() {
+    document.getElementById('modal-box').classList.remove('modal-wide');
     document.getElementById('modal-backdrop').classList.add('hidden');
   }
 
@@ -231,7 +233,7 @@
         name: E.randomPersonName(nat),
         nationality: nat,
         position: positions[Math.floor(Math.random() * positions.length)],
-        age: [17, 18, 19][Math.floor(Math.random() * 3)],
+        age: [16, 17, 18, 19][Math.floor(Math.random() * 4)],
         managerBg: ['academy', 'pro_ex', 'tactician'][Math.floor(Math.random() * 3)],
         managerAge: [32, 36, 42][Math.floor(Math.random() * 3)],
         startMode: 'random',
@@ -543,10 +545,18 @@
                 <button type="button" class="approach-btn ${s.matchApproach === 'control' ? 'active' : ''}" data-approach="control">🛡️ Kontrollü / Enerji Koru</button>
               </div>
             </div>` : ''}
+          ${s.mode === 'player' ? `
+            <div class="approach-row">
+              <span class="tb-muted"><strong>İdman Yoğunluğu:</strong></span>
+              <div class="approach-pills">
+                ${D.TRAINING_INTENSITIES.map(ti => `<button type="button" class="approach-btn ${(s.player.trainingIntensity || 'normal') === ti.id ? 'active' : ''}" data-intensity="${ti.id}" title="${escapeHtml(ti.desc)}">${escapeHtml(ti.name)}</button>`).join('')}
+              </div>
+            </div>` : ''}
           <div class="sim-action-bar">
             <button type="button" class="btn-primary btn-lg" id="btn-play-week">${playBtnLabel}</button>
             <button type="button" class="btn-secondary" id="btn-sim-4w">⏭ 4 Hafta Hızlı Geç</button>
             <button type="button" class="btn-ghost" id="btn-sim-window">⏩ Transfer / Sezon Sonuna Atla</button>
+            ${s.mode === 'player' ? `<button type="button" class="btn-ghost" data-jump-tab="profile">📊 FM Oyuncu Kartım</button>` : ''}
           </div>
         </div>
       </article>`;
@@ -556,6 +566,13 @@
     root.querySelectorAll('[data-set-focus]').forEach(btn => {
       btn.addEventListener('click', () => {
         STATE.player.trainingFocus = btn.dataset.setFocus;
+        E.saveToSlot(STATE);
+        renderStoryTab();
+      });
+    });
+    root.querySelectorAll('[data-intensity]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        STATE.player.trainingIntensity = btn.dataset.intensity;
         E.saveToSlot(STATE);
         renderStoryTab();
       });
@@ -805,17 +822,20 @@
     };
 
     if (!isMgr) {
+      E.ensurePlayerFM(s);
       const p = s.player;
       const st = p.seasonStats;
       const avgR = st.ratingCount ? (st.ratingSum / st.ratingCount).toFixed(2) : '—';
       document.getElementById('side-status-body').innerHTML = `
         ${makeBar('Form', p.form)}
+        ${makeBar('Maç Ritmi (Sharpness)', p.sharpness ?? 70)}
+        ${makeBar('Taktik Uyumu', p.tacticalFit ?? 68)}
         ${makeBar('Hoca Güveni', p.trust)}
         ${makeBar('Moral', p.morale)}
-        ${makeBar('Taraftar Sevgisi', p.fans)}
         ${makeBar('Yorgunluk (Sakatlık Riski)', p.fatigue, true)}
         <div class="side-kv-list">
           <div class="side-kv"><span>Bu Sezon</span><span>${st.apps}M · ${st.goals}G · ${st.assists}A (Ort ${avgR})</span></div>
+          <div class="side-kv"><span>Disiplin / Medya</span><span>%${p.discipline ?? 74} · %${p.mediaRep ?? 52}</span></div>
           <div class="side-kv"><span>Piyasa Değeri</span><span>${E.formatEuro(p.value)}</span></div>
           <div class="side-kv"><span>Kalan Sözleşme</span><span>${p.contractYears} yıl</span></div>
           <div class="side-kv"><span>Teknik Direktör</span><span>${escapeHtml(club.manager.name)}</span></div>
@@ -1024,50 +1044,259 @@
       </div>`;
   }
 
+  /* -------------------- FOOTBALL MANAGER 1-20 PLAYER CARD -------------------- */
+  function renderStarsText(stars) {
+    const full = Math.floor(stars);
+    const half = stars - full >= 0.5 ? 1 : 0;
+    const empty = Math.max(0, 5 - full - half);
+    return '★'.repeat(full) + (half ? '⯪' : '') + '☆'.repeat(empty);
+  }
+
+  function fmValClass(v) {
+    if (v >= 16) return 'fm-v-elite';
+    if (v >= 12) return 'fm-v-good';
+    if (v >= 8) return 'fm-v-avg';
+    return 'fm-v-low';
+  }
+
+  function renderFMPitchSVG(pos, secondaryPos) {
+    const dots = Object.entries(D.PITCH_POS_COORDS).map(([code, pt]) => {
+      const isMain = code === pos;
+      const isSec = code === secondaryPos;
+      const fill = isMain ? '#22c55e' : isSec ? '#a3e635' : 'rgba(148,163,184,0.22)';
+      const stroke = isMain ? '#bbf7d0' : isSec ? '#ecfccb' : 'none';
+      const r = isMain ? 9 : isSec ? 6.5 : 4.2;
+      const ys = pt.mirrorY ? [pt.y, pt.mirrorY] : [pt.y];
+      return ys.map(y => `
+        ${isMain ? `<circle cx="${pt.x}" cy="${y}" r="13" fill="rgba(34,197,94,0.22)"/>` : ''}
+        <circle cx="${pt.x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isMain ? 2 : 1}"/>
+      `).join('');
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 220 130" width="100%" style="max-width:210px;display:block;margin:0 auto;" aria-hidden="true">
+        <rect x="4" y="4" width="212" height="122" rx="4" fill="#0c1512" stroke="rgba(255,255,255,0.24)" stroke-width="1.4"/>
+        <line x1="110" y1="4" x2="110" y2="126" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+        <circle cx="110" cy="65" r="18" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+        <rect x="4" y="32" width="28" height="66" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+        <rect x="4" y="48" width="10" height="34" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+        <rect x="188" y="32" width="28" height="66" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+        <rect x="206" y="48" width="10" height="34" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+        ${dots}
+      </svg>`;
+  }
+
+  function renderPlayerAvatarSVG(clubColor = '#10b981') {
+    return `
+      <svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
+        <rect width="64" height="64" fill="#0d131b"/>
+        <circle cx="32" cy="23" r="11" fill="#94a3b8"/>
+        <path d="M12 62 C12 45 20 38 32 38 C44 38 52 45 52 62 Z" fill="${clubColor}" opacity="0.92"/>
+        <path d="M25 38 L32 45 L39 38" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.7"/>
+      </svg>`;
+  }
+
+  function renderFMPlayerCard(profile, selectedRoleId) {
+    const nat = D.BIRTH_NATIONS[profile.nat] || D.BIRTH_NATIONS.TR;
+    const roles = profile.roleRatings || (D.FM_ROLES[profile.pos] || D.FM_ROLES.CM).map(r => ({
+      ...r, stars: E.calcRoleStars(profile.pos, profile.fmAttrs, r)
+    }));
+    const activeRole = roles.find(r => r.id === selectedRoleId) || roles[0];
+    const keySet = new Set(activeRole?.key || []);
+    const prefSet = new Set(activeRole?.pref || []);
+    const isGK = profile.pos === 'GK';
+
+    const renderAttrCol = (list, isTech = false) => list.map(([k, defaultLbl]) => {
+      const lbl = (isGK && isTech && D.FM_GK_TECH_LABELS[k]) ? D.FM_GK_TECH_LABELS[k] : defaultLbl;
+      const val = profile.fmAttrs?.[k] ?? 10;
+      const hl = keySet.has(k) ? 'hl-key' : prefSet.has(k) ? 'hl-pref' : '';
+      return `
+        <div class="fm-attr-row ${hl}">
+          <span class="fm-attr-lbl">${escapeHtml(lbl)}</span>
+          <span class="fm-attr-num ${fmValClass(val)}">${val}</span>
+        </div>`;
+    }).join('');
+
+    const bestStars = Math.max(...roles.map(r => r.stars));
+    const statusTag = profile.isCaptain ? 'Takım Kaptanı' : profile.ovr >= 78 ? 'Yıldız Oyuncu' : profile.age <= 18 ? 'Altyapı / Genç Yetenek' : 'As Kadro';
+
+    return `
+      <div class="fm-card">
+        <div class="fm-header">
+          <div class="fm-bio">
+            <div class="fm-avatar">${renderPlayerAvatarSVG(profile.clubMeta?.c1 || '#10b981')}</div>
+            <div>
+              <div class="fm-name">
+                <span>${nat.flag}</span>
+                <span>${escapeHtml(profile.name)}</span>
+                <span class="badge badge-role">${D.POSITIONS[profile.pos].code}</span>
+                ${profile.isReal ? '<span class="badge badge-info">GERÇEK</span>' : ''}
+              </div>
+              <div class="fm-subline"><strong>${profile.age} yaş</strong> (${escapeHtml(profile.birthDate || '—')}) · ${escapeHtml(nat.name)}</div>
+              <div class="fm-subline">${profile.intlCaps || 0} A Milli / ${profile.intlGoals || 0} gol · ${profile.u21Caps || 0} U21 / ${profile.u21Goals || 0} gol</div>
+            </div>
+          </div>
+
+          <div class="fm-contract">
+            ${profile.clubMeta ? renderCrestSVG(profile.clubMeta, 42) : ''}
+            <div class="fm-contract-info">
+              <div><strong>${escapeHtml(profile.clubName)}</strong></div>
+              <div><span class="pill-subtle" style="padding:1px 7px;">${statusTag}</span> · ${profile.contractYears} yıl sözleşme</div>
+              <div>Maaş: <strong>${E.formatEuro(profile.salary)}/yıl</strong> · Değer: <strong>${E.formatEuro(profile.value)}</strong></div>
+            </div>
+          </div>
+
+          <div class="fm-ability-box">
+            <span class="fm-ovr-chip">OVR ${profile.ovr}</span>
+            <span class="fm-stars" title="Rol Uygunluğu">${renderStarsText(bestStars)}</span>
+            <span class="tb-muted">${escapeHtml(profile.foot || 'Sağ Ayak')} · ${escapeHtml(profile.personality || 'Dengeli')}</span>
+          </div>
+        </div>
+
+        <div class="fm-body">
+          <!-- Column 1: Pitch + Roles -->
+          <div>
+            <div class="fm-col-title">MEVKİLER</div>
+            <div class="fm-pitch-box">
+              ${renderFMPitchSVG(profile.pos, profile.secondaryPos)}
+              <div class="fm-pitch-label">${D.POSITIONS[profile.pos].name}${profile.secondaryPos ? ` · İkincil: ${D.POSITIONS[profile.secondaryPos].name}` : ''}</div>
+            </div>
+
+            <div class="fm-col-title">ROL VE GÖREV</div>
+            <div class="fm-role-list">
+              ${roles.map(r => `
+                <button type="button" class="fm-role-btn ${r.id === activeRole.id ? 'active' : ''}" data-fm-role="${r.id}">
+                  <span class="fm-role-name">${escapeHtml(r.name)}</span>
+                  <span class="fm-role-stars">${renderStarsText(r.stars)} <small style="color:var(--text-muted)">(${r.stars.toFixed(1)})</small></span>
+                </button>`).join('')}
+            </div>
+
+            <div class="fm-legend">
+              <span><span class="legend-dot" style="background:#10b981"></span>Kritik</span>
+              <span><span class="legend-dot" style="background:#38bdf8"></span>Tercih Edilen</span>
+            </div>
+          </div>
+
+          <!-- Column 2: Technical (14) -->
+          <div>
+            <div class="fm-col-title">${isGK ? 'KALECİLİK' : 'TEKNİK'}</div>
+            <div class="fm-attr-table">${renderAttrCol(D.FM_ATTRS.technical, true)}</div>
+          </div>
+
+          <!-- Column 3: Mental (14) -->
+          <div>
+            <div class="fm-col-title">ZİHİNSEL (MENTAL)</div>
+            <div class="fm-attr-table">${renderAttrCol(D.FM_ATTRS.mental, false)}</div>
+          </div>
+
+          <!-- Column 4: Physical (8) + Bio -->
+          <div>
+            <div class="fm-col-title">FİZİKSEL</div>
+            <div class="fm-attr-table">${renderAttrCol(D.FM_ATTRS.physical, false)}</div>
+            <div class="fm-phys-meta">
+              <div class="fm-phys-row"><span>Boy</span><span>${profile.heightCm || 180} cm</span></div>
+              <div class="fm-phys-row"><span>Kilo</span><span>${profile.weightKg || 74} kg</span></div>
+              <div class="fm-phys-row"><span>Güçlü Ayak</span><span>${escapeHtml(profile.foot || 'Sağ Ayak')}</span></div>
+              <div class="fm-phys-row"><span>Kişilik</span><span>${escapeHtml(profile.personality || 'Dengeli')}</span></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function openPlayerCardModal(pl, club) {
+    const profile = E.buildInspectablePlayer(pl, club);
+    let selRole = profile.roleRatings[0]?.id;
+
+    const renderInModal = () => {
+      openModal(`${profile.name} — Oyuncu Profili (1–20)`, renderFMPlayerCard(profile, selRole), '<button type="button" class="btn-secondary" id="btn-close-pcard">Kapat</button>', true);
+      document.getElementById('btn-close-pcard').addEventListener('click', closeModal);
+      document.querySelectorAll('#modal-body [data-fm-role]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selRole = btn.dataset.fmRole;
+          renderInModal();
+        });
+      });
+    };
+    renderInModal();
+  }
+
   /* -------------------- TAB 3: PROFILE & STATS -------------------- */
   function renderProfileTab() {
     const s = STATE;
     const isMgr = s.mode === 'manager';
+    E.ensurePlayerFM(s);
     const p = s.player;
     const m = s.manager;
+    const club = E.getCurrentClub(s);
     const nat = D.BIRTH_NATIONS[s.nationality] || D.BIRTH_NATIONS.TR;
     const root = document.getElementById('profile-content');
 
-    const attrsHtml = isMgr
-      ? Object.entries(D.MANAGER_ATTR_LABELS).map(([k, lbl]) => renderAttrCard(lbl, m.attrs[k])).join('')
-      : Object.entries(D.ATTR_LABELS).map(([k, lbl]) => renderAttrCard(lbl, p.attrs[k])).join('');
+    let topSectionHtml = '';
+    if (!isMgr) {
+      const userProfile = {
+        name: s.name,
+        nat: s.nationality,
+        pos: p.pos,
+        secondaryPos: p.secondaryPos,
+        age: p.age,
+        ovr: p.ovr,
+        birthDate: p.birthDate,
+        heightCm: p.heightCm,
+        weightKg: p.weightKg,
+        foot: p.foot,
+        personality: p.personality,
+        salary: p.salary,
+        value: p.value,
+        contractYears: p.contractYears,
+        clubName: club.name,
+        clubMeta: club,
+        isCaptain: p.isCaptain,
+        isReal: false,
+        fmAttrs: p.fmAttrs,
+        intlCaps: p.careerTotals.intlCaps,
+        intlGoals: p.careerTotals.intlGoals,
+        u21Caps: p.careerTotals.u21Caps || 0,
+        u21Goals: p.careerTotals.u21Goals || 0
+      };
+      topSectionHtml = renderFMPlayerCard(userProfile, p.preferredRoleId);
+    } else {
+      const mgrAttrsHtml = Object.entries(D.MANAGER_ATTR_LABELS).map(([k, lbl]) => renderAttrCard(lbl, m.attrs[k])).join('');
+      topSectionHtml = `
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Teknik Direktör Özellikleri</h2>
+            <span class="panel-meta">Aktif Sistem: ${E.getTactic(m.tacticId).name}</span>
+          </div>
+          <div class="attr-grid">${mgrAttrsHtml}</div>
+        </div>`;
+    }
 
     root.innerHTML = `
       <div class="section-stack">
+        ${topSectionHtml}
+
         <div class="kpi-strip">
           <div class="kpi-box">
-            <span class="k">${isMgr ? 'Teknik Direktör Puanı' : 'Genel Puan (OVR)'}</span>
-            <span class="v" style="color:var(--accent)">${isMgr ? m.rating : p.ovr}</span>
-            <span class="sub">${isMgr ? `${D.LICENSES[s.licenseLevel].name} Lisansı` : `${D.POSITIONS[p.pos].name} · ${p.age} yaş`}</span>
+            <span class="k">${isMgr ? 'Teknik Direktör Puanı' : 'Sezon Performansı'}</span>
+            <span class="v" style="color:var(--accent)">${isMgr ? m.rating : `${p.seasonStats.apps} Maç`}</span>
+            <span class="sub">${isMgr ? `${D.LICENSES[s.licenseLevel].name} Lisansı` : `${p.seasonStats.goals} Gol · ${p.seasonStats.assists} Asist · ${p.seasonStats.motm || 0} MOTM`}</span>
           </div>
           <div class="kpi-box">
-            <span class="k">${isMgr ? 'Kariyer Galibiyeti' : 'Kariyer İstatistik'}</span>
+            <span class="k">${isMgr ? 'Kariyer Galibiyeti' : 'Kariyer Toplamı'}</span>
             <span class="v">${isMgr ? `${m.careerRecord.w} / ${m.careerRecord.p}` : `${p.careerTotals.apps} Maç`}</span>
             <span class="sub">${isMgr ? `${m.careerRecord.d}B · ${m.careerRecord.l}M` : `${p.careerTotals.goals} Gol · ${p.careerTotals.assists} Asist`}</span>
           </div>
           <div class="kpi-box">
             <span class="k">Milli Takım (${nat.flag} ${nat.name})</span>
-            <span class="v">${isMgr ? `Ün ${s.reputation}/99` : `${p.careerTotals.intlCaps} Maç`}</span>
-            <span class="sub">${isMgr ? 'Uluslararası Teknik İtibar' : `${p.careerTotals.intlGoals} Gol · ${nat.conf}`}</span>
+            <span class="v">${isMgr ? `Ün ${s.reputation}/99` : `${p.careerTotals.intlCaps} A · ${p.careerTotals.u21Caps || 0} U21`}</span>
+            <span class="sub">${isMgr ? 'Uluslararası Teknik İtibar' : `${p.careerTotals.intlGoals} A Gol · ${p.careerTotals.u21Goals || 0} U21 Gol`}</span>
           </div>
           <div class="kpi-box">
             <span class="k">Kupa Müzesi</span>
             <span class="v" style="color:var(--amber)">${s.trophies.length} Kupa</span>
             <span class="sub">${s.awards.length} bireysel ödül</span>
           </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-header">
-            <h2>${isMgr ? 'Teknik Direktör Özellikleri' : 'Teknik & Mental Özellikler'}</h2>
-            <span class="panel-meta">${isMgr ? `Aktif Sistem: ${E.getTactic(m.tacticId).name}` : `Piyasa Değeri: ${E.formatEuro(p.value)}`}</span>
-          </div>
-          <div class="attr-grid">${attrsHtml}</div>
         </div>
 
         <div class="panel">
@@ -1118,6 +1347,15 @@
           </div>
         </div>
       </div>`;
+
+    // Interactive FM Role selector inside Profile tab
+    root.querySelectorAll('[data-fm-role]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        STATE.player.preferredRoleId = btn.dataset.fmRole;
+        E.saveToSlot(STATE);
+        renderProfileTab();
+      });
+    });
   }
 
   function renderAttrCard(name, val) {
@@ -1319,14 +1557,14 @@
                   <thead><tr><th>Oyuncu</th><th>Yaş</th><th class="num-col">OVR</th><th>Durum</th></tr></thead>
                   <tbody>
                     <tr class="user-row">
-                      <td>${escapeHtml(s.name)} <span class="badge badge-role">SEN</span></td>
+                      <td><button type="button" class="player-click-link" id="btn-squad-self">${escapeHtml(s.name)}</button> <span class="badge badge-role">SEN</span></td>
                       <td>${s.player.age}</td>
                       <td class="num-col"><strong>${s.player.ovr}</strong></td>
                       <td>Güven %${s.player.trust}</td>
                     </tr>
                     ${samePos.map(pl => `
                       <tr>
-                        <td>${escapeHtml(pl.name)}${pl.isCaptain ? ' ©' : ''}</td>
+                        <td><button type="button" class="player-click-link" data-inspect-sq="${pl.id}">${escapeHtml(pl.name)}${pl.isCaptain ? ' ©' : ''}</button></td>
                         <td>${pl.age}</td>
                         <td class="num-col"><strong>${pl.ovr}</strong></td>
                         <td class="tb-muted">${pl.ovr > s.player.ovr ? '1. Tercih' : 'Rakibin'}</td>
@@ -1339,7 +1577,7 @@
             <div class="panel">
               <div class="panel-header">
                 <h2>Kulübün Yıldız Takım Arkadaşları</h2>
-                <span class="panel-meta">Gerçek Kadro</span>
+                <span class="panel-meta">FM Kartı için isme tıkla</span>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
@@ -1348,7 +1586,7 @@
                     ${stars.map(pl => `
                       <tr>
                         <td><span class="badge badge-neutral">${D.POSITIONS[pl.pos].code}</span></td>
-                        <td><strong>${escapeHtml(pl.name)}</strong>${pl.isReal ? ' <span class="tb-muted" title="Gerçek Transfermarkt Oyuncusu">✓</span>' : ''}</td>
+                        <td><button type="button" class="player-click-link" data-inspect-sq="${pl.id}">${escapeHtml(pl.name)}</button>${pl.isReal ? ' <span class="tb-muted" title="Gerçek Transfermarkt Oyuncusu">✓</span>' : ''}</td>
                         <td class="num-col">${pl.age}</td>
                         <td class="num-col"><strong>${pl.ovr}</strong></td>
                       </tr>`).join('')}
@@ -1367,6 +1605,13 @@
         </div>`;
 
       bindOfferButtons(root);
+      document.getElementById('btn-squad-self')?.addEventListener('click', () => switchTab('profile'));
+      root.querySelectorAll('[data-inspect-sq]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pl = s.squad.find(x => x.id === btn.dataset.inspectSq);
+          if (pl) openPlayerCardModal(pl, club);
+        });
+      });
       return;
     }
 
@@ -1402,7 +1647,7 @@
           </div>` : ''}
 
         <div class="panel">
-          <div class="panel-header"><h2>Tam Kadro Listesi (${s.squad.length} Oyuncu)</h2><span class="panel-meta">Kaptanı veya yakın dostu satılığa çıkarmak soyunma odasında kriz çıkarır!</span></div>
+          <div class="panel-header"><h2>Tam Kadro Listesi (${s.squad.length} Oyuncu)</h2><span class="panel-meta">Oyuncu FM kartını açmak için ismine tıkla · Kaptanı satmak kriz çıkarır</span></div>
           <div class="table-wrap">
             <table class="data-table">
               <thead><tr><th>Mevki</th><th>Oyuncu</th><th class="num-col">Yaş</th><th class="num-col">OVR</th><th>Moral / Durum</th><th class="num-col">Değer</th><th>İşlem</th></tr></thead>
@@ -1410,7 +1655,7 @@
                 ${sortedSquad.map(pl => `
                   <tr>
                     <td><span class="badge badge-neutral">${D.POSITIONS[pl.pos].code}</span></td>
-                    <td><strong>${escapeHtml(pl.name)}</strong> ${pl.isCaptain ? '<span class="badge badge-manager">KAPTAN</span>' : ''} ${pl.isCloseAlly ? '<span class="badge badge-info">DOST</span>' : ''}</td>
+                    <td><button type="button" class="player-click-link" data-inspect-sq="${pl.id}">${escapeHtml(pl.name)}</button> ${pl.isCaptain ? '<span class="badge badge-manager">KAPTAN</span>' : ''} ${pl.isCloseAlly ? '<span class="badge badge-info">DOST</span>' : ''}</td>
                     <td class="num-col">${pl.age}</td>
                     <td class="num-col"><strong style="color:${pl.ovr >= club.strength + 2 ? 'var(--accent)' : 'inherit'}">${pl.ovr}</strong></td>
                     <td><span class="${pl.morale < 55 ? 'badge badge-danger' : 'tb-muted'}">%${pl.morale} · ${escapeHtml(pl.happiness)}</span></td>
@@ -1431,7 +1676,7 @@
             ${s.scoutList.length ? s.scoutList.map(sc => `
               <div class="action-row">
                 <div class="action-row-info">
-                  <strong><span class="badge badge-neutral">${D.POSITIONS[sc.pos].code}</span> ${escapeHtml(sc.name)} (${sc.age} yaş · OVR ${sc.ovr})</strong>
+                  <strong><span class="badge badge-neutral">${D.POSITIONS[sc.pos].code}</span> <button type="button" class="player-click-link" data-inspect-sc="${sc.id}">${escapeHtml(sc.name)}</button> (${sc.age} yaş · OVR ${sc.ovr})</strong>
                   <span>${escapeHtml(sc.sourceClub)} · Potansiyel: ${sc.potentialHint} · "${escapeHtml(sc.scoutNote)}"</span>
                 </div>
                 <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;">
@@ -1443,6 +1688,14 @@
         </div>
       </div>`;
 
+    root.querySelectorAll('[data-inspect-sq]').forEach(btn => btn.addEventListener('click', () => {
+      const pl = s.squad.find(x => x.id === btn.dataset.inspectSq);
+      if (pl) openPlayerCardModal(pl, club);
+    }));
+    root.querySelectorAll('[data-inspect-sc]').forEach(btn => btn.addEventListener('click', () => {
+      const sc = s.scoutList.find(x => x.id === btn.dataset.inspectSc);
+      if (sc) openPlayerCardModal(sc, { name: sc.sourceClub, country: sc.nat || club.country, tier: club.tier, c1: '#38bdf8', c2: '#0f172a', short: 'SCT' });
+    }));
     root.querySelectorAll('[data-mgr-tactic]').forEach(b => b.addEventListener('click', () => { E.setManagerTactic(STATE, b.dataset.mgrTactic); showToast('Taktik güncellendi.'); renderAll(); }));
     root.querySelectorAll('[data-inquire-pl]').forEach(b => b.addEventListener('click', () => { const r = E.inquireMarketPrice(STATE, b.dataset.inquirePl); if (r.error) showToast(r.error, 'error'); else showToast(`${r.buyerName}: ${E.formatEuro(r.bidAmount)} teklif!${r.crisisNote ? ' (Kadro tepkili!)' : ''}`, r.crisisNote ? 'warn' : 'ok'); renderAll(); }));
     root.querySelectorAll('[data-sell-bid]').forEach(b => b.addEventListener('click', () => { const r = E.acceptSquadBid(STATE, b.dataset.sellBid); if (r.error) showToast(r.error, 'error'); else showToast('Satış onaylandı!'); renderAll(); }));

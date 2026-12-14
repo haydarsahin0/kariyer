@@ -1217,10 +1217,146 @@
     { id: 'recovery', name: 'Rejenerasyon & Koruma', desc: 'Yorgunluğu ciddi düşürür, sakatlık riskini en aza indirir (özellikle 29+ yaş).', fatigueDelta: -18, injuryMod: 0.50, attrs: ['mental'] }
   ];
 
+  // 36 Authentic Football Manager Attributes (1–20 scale)
+  const FM_ATTRS = {
+    technical: [
+      ['corners', 'Kornerler'],
+      ['crossing', 'Orta Yapma'],
+      ['dribbling', 'Dripling'],
+      ['finishing', 'Bitiricilik'],
+      ['firstTouch', 'İlk Kontrol'],
+      ['freeKick', 'Serbest Vuruş'],
+      ['heading', 'Kafa Vuruşu'],
+      ['longShots', 'Uzaktan Şut'],
+      ['longThrows', 'Uzun Taç'],
+      ['marking', 'Markaj'],
+      ['passing', 'Pas'],
+      ['penalty', 'Penaltı'],
+      ['tackling', 'Top Kapma'],
+      ['technique', 'Teknik']
+    ],
+    mental: [
+      ['aggression', 'Agresiflik'],
+      ['anticipation', 'Öngörü'],
+      ['bravery', 'Cesaret'],
+      ['composure', 'Soğukkanlılık'],
+      ['concentration', 'Konsantrasyon'],
+      ['decisions', 'Karar Alma'],
+      ['determination', 'Kararlılık'],
+      ['flair', 'Özel Yetenek'],
+      ['leadership', 'Liderlik'],
+      ['offTheBall', 'Topsuz Oyun'],
+      ['positioning', 'Pozisyon Alma'],
+      ['teamwork', 'Takım Oyunu'],
+      ['vision', 'Vizyon'],
+      ['workRate', 'Çalışkanlık']
+    ],
+    physical: [
+      ['acceleration', 'Hızlanma'],
+      ['agility', 'Çeviklik'],
+      ['balance', 'Denge'],
+      ['jumping', 'Zıplama'],
+      ['naturalFitness', 'Doğal Kondisyon'],
+      ['pace', 'Hız'],
+      ['stamina', 'Dayanıklılık'],
+      ['strength', 'Güç']
+    ]
+  };
+
+  // Goalkeeper display overrides for Technical column
+  const FM_GK_TECH_LABELS = {
+    corners: 'Hava Hakimiyeti',
+    crossing: 'Ceza Sahası Kont.',
+    dribbling: 'İletişim',
+    finishing: 'Refleksler',
+    firstTouch: 'İlk Kontrol',
+    freeKick: 'Degaj',
+    heading: 'Elle Kontrol',
+    longShots: 'Birebir',
+    longThrows: 'Elle Oyuna Sokma',
+    marking: 'Çıkış Eğilimi',
+    passing: 'Pas',
+    penalty: 'Penaltı Kurtarma',
+    tackling: 'Yumruklama',
+    technique: 'Eksantriklik'
+  };
+
+  // Authentic FM Roles & Duties with Key (green) and Preferable (blue) attribute highlights
+  const FM_ROLES = {
+    ST: [
+      { id: 'af', name: 'Yaratıcı Forvet (Hücum)', key: ['dribbling', 'finishing', 'firstTouch', 'technique', 'composure', 'offTheBall', 'acceleration'], pref: ['passing', 'anticipation', 'decisions', 'workRate', 'agility', 'balance', 'pace', 'stamina'] },
+      { id: 'cf', name: 'Komple Forvet (Hücum)', key: ['dribbling', 'finishing', 'firstTouch', 'heading', 'technique', 'anticipation', 'composure', 'offTheBall', 'acceleration', 'agility', 'balance', 'jumping', 'pace', 'strength'], pref: ['longShots', 'passing', 'decisions', 'teamwork', 'vision', 'stamina'] },
+      { id: 'pf', name: 'Presçi Forvet (Hücum)', key: ['finishing', 'firstTouch', 'aggression', 'anticipation', 'bravery', 'offTheBall', 'teamwork', 'workRate', 'acceleration', 'pace', 'stamina'], pref: ['composure', 'concentration', 'decisions', 'agility', 'balance', 'strength'] },
+      { id: 'po', name: 'Fırsatçı Golcü (Hücum)', key: ['finishing', 'firstTouch', 'heading', 'anticipation', 'composure', 'offTheBall'], pref: ['technique', 'decisions', 'acceleration', 'balance'] }
+    ],
+    W: [
+      { id: 'if', name: 'İç Forvet (Hücum)', key: ['dribbling', 'finishing', 'firstTouch', 'technique', 'anticipation', 'offTheBall', 'acceleration', 'agility'], pref: ['longShots', 'passing', 'composure', 'flair', 'balance', 'pace'] },
+      { id: 'iw', name: 'Ters Ayaklı Kanat (Destek)', key: ['crossing', 'dribbling', 'passing', 'technique', 'offTheBall', 'acceleration', 'agility'], pref: ['firstTouch', 'longShots', 'composure', 'decisions', 'flair', 'vision', 'pace', 'stamina'] },
+      { id: 'wg', name: 'Klasik Kanat (Hücum)', key: ['crossing', 'dribbling', 'technique', 'offTheBall', 'acceleration', 'pace'], pref: ['firstTouch', 'passing', 'agility', 'balance', 'stamina'] }
+    ],
+    CAM: [
+      { id: 'ap', name: 'Gelişmiş Oyun Kurucu (Hücum)', key: ['dribbling', 'firstTouch', 'passing', 'technique', 'anticipation', 'composure', 'decisions', 'flair', 'offTheBall', 'teamwork', 'vision'], pref: ['agility', 'balance', 'acceleration'] },
+      { id: 'ss', name: 'Gölge Forvet (Hücum)', key: ['dribbling', 'finishing', 'firstTouch', 'anticipation', 'composure', 'offTheBall', 'acceleration'], pref: ['passing', 'technique', 'concentration', 'decisions', 'workRate', 'agility', 'balance', 'pace', 'stamina'] },
+      { id: 'am', name: 'Ofansif Orta Saha (Destek)', key: ['firstTouch', 'longShots', 'passing', 'technique', 'anticipation', 'decisions', 'flair', 'offTheBall', 'vision'], pref: ['dribbling', 'composure', 'teamwork', 'agility'] }
+    ],
+    CM: [
+      { id: 'mez', name: 'Mezzala (Hücum)', key: ['dribbling', 'passing', 'technique', 'decisions', 'offTheBall', 'vision', 'workRate', 'acceleration'], pref: ['finishing', 'firstTouch', 'longShots', 'anticipation', 'composure', 'flair', 'balance', 'stamina'] },
+      { id: 'bbm', name: 'İki Yönlü Orta Saha (Destek)', key: ['passing', 'tackling', 'offTheBall', 'teamwork', 'workRate', 'naturalFitness', 'stamina'], pref: ['dribbling', 'finishing', 'firstTouch', 'longShots', 'anticipation', 'composure', 'decisions', 'positioning', 'acceleration', 'balance', 'pace', 'strength'] },
+      { id: 'dlp', name: 'Derin Oyun Kurucu (Destek)', key: ['firstTouch', 'passing', 'technique', 'composure', 'decisions', 'teamwork', 'vision'], pref: ['anticipation', 'offTheBall', 'positioning', 'balance'] }
+    ],
+    CDM: [
+      { id: 'dm', name: 'Ön Libero (Savunma)', key: ['tackling', 'anticipation', 'concentration', 'positioning', 'teamwork'], pref: ['marking', 'passing', 'aggression', 'bravery', 'composure', 'decisions', 'workRate', 'stamina', 'strength'] },
+      { id: 'bwm', name: 'Top Kapan Orta Saha (Savunma)', key: ['tackling', 'aggression', 'anticipation', 'bravery', 'teamwork', 'workRate', 'stamina'], pref: ['marking', 'concentration', 'positioning', 'agility', 'pace', 'strength'] },
+      { id: 'reg', name: 'Regista (Destek)', key: ['firstTouch', 'passing', 'technique', 'composure', 'decisions', 'flair', 'offTheBall', 'teamwork', 'vision'], pref: ['dribbling', 'longShots', 'anticipation', 'balance'] }
+    ],
+    FB: [
+      { id: 'wb', name: 'Hücumcu Kanat Bek (Destek)', key: ['crossing', 'dribbling', 'marking', 'tackling', 'offTheBall', 'teamwork', 'workRate', 'acceleration', 'stamina'], pref: ['firstTouch', 'passing', 'technique', 'anticipation', 'concentration', 'decisions', 'positioning', 'agility', 'balance', 'pace'] },
+      { id: 'fb', name: 'Klasik Bek (Savunma)', key: ['marking', 'tackling', 'anticipation', 'concentration', 'positioning', 'teamwork'], pref: ['crossing', 'passing', 'decisions', 'workRate', 'acceleration', 'pace', 'stamina'] },
+      { id: 'iwb', name: 'İçe Kateden Bek (Destek)', key: ['firstTouch', 'passing', 'tackling', 'anticipation', 'decisions', 'positioning', 'teamwork', 'workRate'], pref: ['dribbling', 'marking', 'technique', 'composure', 'concentration', 'offTheBall', 'vision', 'agility', 'stamina'] }
+    ],
+    CB: [
+      { id: 'bpd', name: 'Pasör Stoper (Savunma)', key: ['heading', 'marking', 'passing', 'tackling', 'composure', 'positioning', 'jumping', 'strength'], pref: ['firstTouch', 'technique', 'aggression', 'anticipation', 'bravery', 'concentration', 'decisions', 'vision', 'pace'] },
+      { id: 'cd', name: 'Sigorta Stoper (Savunma)', key: ['heading', 'marking', 'tackling', 'positioning', 'jumping', 'strength'], pref: ['aggression', 'anticipation', 'bravery', 'composure', 'concentration', 'decisions', 'pace'] },
+      { id: 'ncb', name: 'Sert Kesici Stoper (Savunma)', key: ['heading', 'marking', 'tackling', 'bravery', 'positioning', 'jumping', 'strength'], pref: ['aggression', 'anticipation', 'concentration'] }
+    ],
+    GK: [
+      { id: 'sk', name: 'Libero Kaleci (Destek)', key: ['finishing', 'heading', 'longShots', 'passing', 'anticipation', 'composure', 'concentration', 'decisions', 'positioning', 'agility'], pref: ['firstTouch', 'freeKick', 'longThrows', 'marking', 'crossing', 'dribbling', 'acceleration'] },
+      { id: 'gk', name: 'Klasik Kaleci (Savunma)', key: ['finishing', 'heading', 'corners', 'crossing', 'dribbling', 'concentration', 'positioning', 'agility'], pref: ['freeKick', 'longShots', 'longThrows', 'anticipation', 'decisions'] }
+    ]
+  };
+
+  // Pitch dot coordinates (viewBox 0 0 220 130, left=GK, right=ST)
+  const PITCH_POS_COORDS = {
+    GK:  { x: 20,  y: 65, label: 'KL' },
+    CB:  { x: 56,  y: 65, label: 'STP' },
+    FB:  { x: 64,  y: 22, label: 'BEK', mirrorY: 108 },
+    CDM: { x: 90,  y: 65, label: '6N' },
+    CM:  { x: 118, y: 65, label: '8N' },
+    CAM: { x: 152, y: 65, label: '10N' },
+    W:   { x: 162, y: 22, label: 'KNT', mirrorY: 108 },
+    ST:  { x: 192, y: 65, label: 'SF' }
+  };
+
+  const PERSONALITIES = [
+    'Model Profesyonel', 'Kararlı', 'Hırslı', 'Doğuştan Lider', 'Dengeli', 'Soğukkanlı', 'Enerjik', 'Mücadeleci'
+  ];
+
+  const TRAINING_INTENSITIES = [
+    { id: 'light', name: 'Hafif İdman', desc: 'Yorgunluğu hızlı düşürür, sakatlık riskini azaltır; gelişim yavaş.', growthMod: 0.72, fatigueMod: -3, injuryMod: 0.65 },
+    { id: 'normal', name: 'Normal Tempo', desc: 'Dengeli gelişim ve sürdürülebilir kondisyon.', growthMod: 1.0, fatigueMod: 0, injuryMod: 1.0 },
+    { id: 'double', name: 'Çift İdman', desc: 'Hızlı FM stat gelişimi (+%38), ancak yüksek yorgunluk ve adale riski!', growthMod: 1.38, fatigueMod: 4, injuryMod: 1.50 }
+  ];
+
   global.KariyerData = {
     POSITIONS,
     ATTR_LABELS,
     MANAGER_ATTR_LABELS,
+    FM_ATTRS,
+    FM_GK_TECH_LABELS,
+    FM_ROLES,
+    PITCH_POS_COORDS,
+    PERSONALITIES,
+    TRAINING_INTENSITIES,
     TACTICS,
     LANGUAGES,
     LANG_LEVELS,
