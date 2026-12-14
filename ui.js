@@ -1482,8 +1482,10 @@
         </div>`;
     }
 
-    const typeLabel = o.type === 'renewal' ? 'SÖZLEŞME UZATMA' : o.type === 'loan' ? 'KİRALIK TEKLİF' : 'TRANSFER TEKLİFİ';
+    const typeLabel = o.type === 'renewal' ? 'SÖZLEŞME UZATMA' : o.type === 'loan' ? 'KİRALIK TEKLİF' : o.preContract ? 'ÖN SÖZLEŞME (BOSMAN)' : 'TRANSFER TEKLİFİ';
     const badgeCls = o.type === 'renewal' ? 'badge-info' : o.type === 'loan' ? 'badge-neutral' : 'badge-role';
+    const TAGS = { former: ['EVE DÖNÜŞ', 'tag-former'], petro: ['PETRODOLAR', 'tag-petro'], mls: ['MLS · DP', 'tag-petro'], radar: ['SCOUT RADARI', 'tag-radar'], prospect: ['GENÇ YETENEK', 'tag-prospect'] };
+    const tagHtml = [o.tag && TAGS[o.tag] ? `<span class="offer-tag ${TAGS[o.tag][1]}">${TAGS[o.tag][0]}</span>` : '', o.rivalMove ? '<span class="offer-tag tag-rival">EZELİ RAKİP</span>' : ''].join('');
     const compStr = o.competitors.map(c => `${c.name} (${c.age}y, ${c.ovr})`).join(' · ');
 
     return `
@@ -1496,7 +1498,7 @@
               <div class="offer-club-sub">${escapeHtml(o.leagueName)} · ${D.COUNTRIES[o.country].name} · Hoca: ${escapeHtml(o.managerName)}</div>
             </div>
           </div>
-          <span class="badge ${badgeCls}">${typeLabel}</span>
+          <span class="offer-badges">${tagHtml}<span class="badge ${badgeCls}">${typeLabel}</span></span>
         </div>
         <div class="offer-details-grid">
           <div class="offer-detail"><span class="k">Yeni Hocanın Bakışı</span><span class="v">${escapeHtml(o.managerOpinion)}</span></div>
@@ -1511,7 +1513,7 @@
         ${o.upperLeagueShockWarning ? `<div class="offer-warning"><strong>Üst Lig Şoku Riski:</strong> Büyük seviye atlıyorsun; adaptasyon ve kulübe riski gerçek!</div>` : ''}
         ${o.languageWarning ? `<div class="offer-note"><strong>Dil Uyarısı:</strong> ${escapeHtml(o.targetLangName)} seviyen B1 altında; ilk aylarda adaptasyon cezası uygulanır.</div>` : ''}
         <div class="offer-actions">
-          <button type="button" class="btn-primary btn-sm" data-accept-offer="${o.id}">İmzayı At</button>
+          <button type="button" class="btn-primary btn-sm" data-accept-offer="${o.id}">${o.preContract ? 'Ön Sözleşme İmzala' : 'İmzayı At'}</button>
           <button type="button" class="btn-amber btn-sm" data-negotiate-offer="${o.id}">Pazarlık Masasına Otur</button>
         </div>
       </div>`;
@@ -1521,7 +1523,7 @@
     root.querySelectorAll('[data-accept-offer]').forEach(btn => {
       btn.addEventListener('click', () => {
         if (E.acceptOffer(STATE, btn.dataset.acceptOffer)) {
-          showToast('Sözleşme imzalandı! Yeni kulübünde başarılar.');
+          showToast(STATE.player?.preContract ? 'Ön sözleşme imzalandı! Sezon sonunda bedelsiz gideceksin.' : 'Sözleşme imzalandı! Yeni kulübünde başarılar.');
           renderAll();
         }
       });
@@ -2637,6 +2639,43 @@
   }
 
   /* -------------------- TAB 5: SQUAD & TRANSFER -------------------- */
+  function renderTransferMarketPanels(s) {
+    const p = s.player;
+    const radar = Object.entries(p.radar || {}).sort((a, b) => b[1].i - a[1].i);
+    const est = E.scoutedPotential(s);
+    const hist = (p.clubHistory || []).slice().reverse();
+    const pc = p.preContract;
+    return `
+      ${pc ? `<div class="panel precontract-banner"><strong>Ön sözleşme imzalı:</strong> Sezon sonunda ${escapeHtml(pc.clubName)} (${escapeHtml(pc.leagueName)}) takımına bedelsiz geçiyorsun · ${E.formatEuroFull(pc.annualSalary)}/yıl · ${pc.contractYears} yıl. Bu sezon başka teklif gelmez.</div>` : ''}
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header"><h2>Scout Radarı</h2><span class="panel-meta">${radar.length ? `${radar.length} kulüp izliyor` : 'Şu an seni izleyen kulüp yok'}</span></div>
+          <div class="radar-list">
+            ${radar.length ? radar.map(([id, r]) => {
+              const m = E.getClubMeta(id);
+              const c = D.COUNTRIES[m.country];
+              return `<div class="radar-row">
+                ${renderCrestSVG(m, 26)}
+                <div class="radar-info"><strong>${escapeHtml(m.name)}</strong><span>${escapeHtml(E.getClub(s, id)?.leagueName || '')} · ${escapeHtml(c?.name || '')}</span></div>
+                <div class="radar-meter"><span class="radar-bar"><i style="width:${Math.round(r.i)}%"></i></span><span class="radar-stage">${E.radarStage(r.i)} · ${r.seen} maç izlendi</span></div>
+              </div>`;
+            }).join('') : `<div class="empty-state">İyi maçlar çıkardıkça (özellikle golle, yüksek puanla, Avrupa'da) üst seviye kulüplerin scout'ları seni izlemeye başlar. İzleyen kulüpler transfer döneminde çok daha olası teklif yapar.</div>`}
+          </div>
+          <div class="radar-foot">Scout raporlarındaki tahmini potansiyelin: <strong>${Math.max(p.ovr, est - 2)}–${est + 2}</strong>${p.age <= 21 ? ' · Gençsin: kulüpler bugünkü seviyenden çok gelecekte olacağın oyuncuya bakıyor.' : ''}</div>
+        </div>
+        <div class="panel">
+          <div class="panel-header"><h2>Kulüp Geçmişi</h2><span class="panel-meta">İyi ayrıldığın kulüpler seni geri isteyebilir</span></div>
+          <div class="hist-list">
+            ${hist.length ? hist.map(h => `<div class="hist-row">
+                ${renderCrestSVG(E.getClubMeta(h.clubId), 24)}
+                <div class="hist-info"><strong>${escapeHtml(h.name)}</strong><span>${h.from}/${String(h.from + 1).slice(-2)} – ${h.to}/${String(h.to + 1).slice(-2)}${h.how === 'loan' ? ' · kiralık' : ''} · ${h.apps} maç · ${h.goals} gol · ${h.assists} asist</span></div>
+                <span class="hist-terms ${h.good ? 'good' : 'bad'}">${h.rival ? 'Ezeli rakibe gittin' : h.good ? 'Kapı açık' : 'Küs ayrıldın'}</span>
+              </div>`).join('') : '<div class="empty-state">Henüz kulüp değiştirmedin. Ayrıldığın kulüplerde maç sayın, golün ve ayrılış şeklin (hoca, taraftar ve yönetimle ilişkin) burada tutulur.</div>'}
+          </div>
+        </div>
+      </div>`;
+  }
+
   function renderSquadTab() {
     const s = STATE;
     const club = E.getCurrentClub(s);
@@ -2698,6 +2737,8 @@
               </div>
             </div>
           </div>
+
+          ${renderTransferMarketPanels(s)}
 
           <div class="panel">
             <div class="panel-header"><h2>Gelen Transfer &amp; Sözleşme Teklifleri</h2><span class="panel-meta">${activeOffers.length} açık teklif</span></div>

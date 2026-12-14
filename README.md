@@ -105,6 +105,28 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
   - **Gelişim Geçmişi:** Profil'de her sezonun başındaki ve sonundaki OVR görünür.
   - **Örnek kariyer:** potansiyeli 86 olan bir forvet 17 yaşında ~59 ile başlar, 26 yaşında ~81'e çıkar, 31 yaşına kadar zirvede kalır ve 36 yaşında ~75'e iner.
 
+## V6.6 — Gerçek Hayat Gibi Transfer Piyasası
+
+- **Potansiyel görülür:** Scout'lar sadece bugünkü OVR'ne değil, potansiyeline de bakar. Ne kadar görünür olur ve iyi oynarsan, gerçek tavanını o kadar doğru görürler. 21 yaş altındaysan kulüpler seni olacağın oyuncu olarak değerlendirir. Ligin büyükleri ve Avrupa kulüpleri genç yeteneklere teklif yapar ("GENÇ YETENEK"). Bonservisin de potansiyeline göre artar; maaşın ise bugünkü seviyene göre belirlenir.
+  - Örnek: Göztepe'de 19 yaşında, potansiyeli 85–89 olan bir kanada Galatasaray, Fenerbahçe, Juventus, Leipzig, Lazio, Roma ve Feyenoord gibi kulüpler 15–30 milyon € bonservis teklif ediyor.
+- **Scout radarı:** İyi maçlar (gol, yüksek puan, Avrupa maçları) üst seviye kulüplerin scout'larını tribüne getirir. Her kulübün ilgisi zamanla artar, kötü maçlarda ve zamanla azalır.
+  - Kulüp & Teklifler sekmesinde seni izleyen kulüpleri ilgi çubuğu ve aşamasıyla görürsün: Scout gönderdi → İzliyor → Yakından takipte → Teklif hazırlığında.
+  - Haber akışına yalnızca bilgi olarak düşer ("Tribünde scout", "Seni yakından takip ediyor").
+  - Teklif dönemi gelince seni izleyen kulüpler çok daha olası teklif yapar ("SCOUT RADARI").
+- **Kulüp geçmişi ve eve dönüş:** Her kulüpteki maç, gol, asist sayın ve nasıl ayrıldığın kaydedilir (hoca güveni, taraftar, yönetim, transfer talebi). İyi ayrıldığın kulüp sonraki yıllarda seni geri isteyebilir ("EVE DÖNÜŞ"). Döndüğünde taraftar seni sevgiyle karşılar.
+- **Ezeli rakibe transfer:** Galatasaray–Fenerbahçe, Real–Barça, Celtic–Rangers gibi derbi rakipleri arasında transfer olursan eski kulübünün kapısı kapanır ve yeni taraftar seni temkinli karşılar. Kulübün de ezeli rakibe satmakta çok zorlanır.
+- **Suudi Arabistan ve MLS:**
+  - Suudi Pro Lig kulüpleri 26 yaş üstü ve kendini kanıtlamış oyunculara (ya da 23 yaş üstü süper yıldızlara) maaşının 2,3–3,6 katı ve yüklü imza parası teklif eder ("PETRODOLAR"). Örnek: 29 yaşında, 81 OVR'lik bir forvet her yaz yaklaşık %40 ihtimalle teklif alıyor.
+  - MLS kulüpleri 29 yaş üstü oyunculara "Designated Player" teklifi yapar.
+  - Bu kulüpler normal scout sistemiyle değil, parayla gelir.
+- **Piyasa kuralları:**
+  - Bonservis kalan sözleşme süresine göre düşer (1 yıl kaldıysa ~%45 daha ucuz).
+  - Kulüpler bütçelerinin yetmeyeceği bonservisi teklif etmez. Brezilya ve Japonya gibi Avrupa dışı ligler Avrupa'daki yabancıları scout'lamaz; sadece kendi vatandaşlarını geri çağırır.
+  - Kilit oyuncuysan ve sözleşmen uzunsa kulübün aynı ligdeki rakibe seni satmak istemez. Teklifi reddeder (haber akışına düşer) ya da bonservisi 1,5–2,2 katına çıkarır.
+  - İngiltere'de oynamak için çalışma izni (GBE) gerekir: milli maç, güçlü bir lig ya da yüksek seviye.
+  - **Bosman:** Sözleşmenin son yılında ocak ayında yabancı kulüplerle bedelsiz ön sözleşme imzalayabilirsin. Sezon sonunda bedelsiz geçersin; bu süre içinde başka teklif gelmez.
+- **Teklif sıklığı:** Yazın gelen ortalama teklif sezon ortalamasına göre artar: 6.9 altı ~0,9, 7.1–7.3 ~1,4, 7.5 üstü ~2,3.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti

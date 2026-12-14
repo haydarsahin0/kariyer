@@ -4170,3 +4170,27 @@ html {
 .dev-d { font-family: var(--font-mono); font-weight: 700; text-align: right; }
 .dev-d.up { color: #16a34a; } .dev-d.down { color: #dc2626; }
 .dev-panel .dev-rows { padding: 6px 16px 14px; }
+
+/* ===== V6.6 — transfer market realism ===== */
+.offer-badges { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.offer-tag { font-family: var(--font-display); font-size: 10.5px; letter-spacing: .07em; padding: 2px 7px; color: #fff; }
+.tag-former { background: #7c3aed; }
+.tag-petro { background: #b45309; }
+.tag-radar { background: #0369a1; }
+.tag-prospect { background: var(--accent); }
+.tag-rival { background: #b91c1c; }
+.precontract-banner { padding: 12px 16px; border-left: 4px solid #7c3aed; font-size: 13px; }
+.radar-list, .hist-list { display: grid; gap: 6px; padding: 10px 16px; }
+.radar-row, .hist-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
+.radar-row:last-child, .hist-row:last-child { border-bottom: 0; }
+.radar-info, .hist-info { display: flex; flex-direction: column; min-width: 0; }
+.radar-info strong, .hist-info strong { font-size: 13px; }
+.radar-info span, .hist-info span { font-size: 11.5px; color: var(--text-muted); }
+.radar-meter { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 150px; }
+.radar-bar { width: 150px; height: 7px; background: var(--border-subtle); }
+.radar-bar i { display: block; height: 100%; background: #0369a1; }
+.radar-stage { font-size: 11px; color: var(--text-muted); }
+.radar-foot { padding: 8px 16px 14px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
+.hist-terms { font-size: 11px; font-family: var(--font-display); letter-spacing: .05em; padding: 2px 8px; }
+.hist-terms.good { background: rgba(22,163,74,.14); color: #15803d; }
+.hist-terms.bad { background: rgba(220,38,38,.12); color: #b91c1c; }

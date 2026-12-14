@@ -1171,7 +1171,7 @@
     }
 
     // Weekly training & ageing (player career)
-    if (state.mode === 'player' && state.player && !state.retired) weeklyDevelopment(state, userMatchResult);
+    if (state.mode === 'player' && state.player && !state.retired) { weeklyDevelopment(state, userMatchResult); updateScoutRadar(state, userMatchResult); }
 
     // 4. Advance week counter & handle window / end-of-season triggers
     state.week += 1;
@@ -2286,7 +2286,7 @@
     const p = state.player;
     p.ovr = calcOvr(p.pos, p.attrs);
     const club = getCurrentClub(state);
-    p.value = estimateMarketValue(p.ovr, p.age, club.tier, club.country);
+    p.value = userMarketValue(state);
   }
 
   /* -------------------- PLAYER DEVELOPMENT (V6.5) --------------------
@@ -2845,6 +2845,19 @@
     const p = state.player;
     const club = getCurrentClub(state);
 
+    // 0. Bosman pre-contract signed in January → free move now
+    if (p.preContract) {
+      const pc = p.preContract;
+      p.preContract = null;
+      if (getClub(state, pc.clubId)) {
+        pc.id = uid('off'); pc.walkedAway = false;
+        state.offers = [pc];
+        acceptOffer(state, pc.id, true);
+        addFeed(state, { title: `Bedelsiz transfer: ${pc.clubName}`, body: `Ön sözleşmen yürürlüğe girdi: ${club.name}'dan ayrıldın ve ${pc.clubName} ile ${pc.contractYears} yıllık sözleşmen başladı.`, tone: 'milestone' });
+        return;
+      }
+    }
+
     // 1. Loan spell ends → buy option or back to the parent club
     if (p.loan && p.loan.season <= state.season) {
       const loan = p.loan;
@@ -2969,7 +2982,7 @@
       p.ovr = calcOvr(p.pos, p.attrs);
       openDevSeason(p);
       const cc = getCurrentClub(state);
-      p.value = estimateMarketValue(p.ovr, p.age, cc.tier, cc.country);
+      p.value = userMarketValue(state);
     } else {
       state.manager.age += 1;
       if (state.manager.contractFresh) state.manager.contractFresh = false;
@@ -3376,9 +3389,289 @@
     return out;
   }
 
+  /* -------------------- SCOUTING, RADAR & CLUB HISTORY (V6.6) -------------------- */
+  // What scouts believe your ceiling is: the more visible you are and the better you play, the more they see
+  function scoutedPotential(state) {
+    const p = state.player;
+    const pot = Math.max(p.ovr, p.hiddenPotential || p.ovr);
+    const seen = clamp(0.45 + getPlayerVisibility(state) * 0.3 + (getPlayerSeasonAvg(state) - 6.9) * 0.25, 0.35, 1);
+    return Math.round(p.ovr + (pot - p.ovr) * seen);
+  }
+  // How clubs rate you: young players are bought for what they will become
+  function clubEvalOvr(p, est) {
+    if (p.age <= 20) return Math.round(p.ovr * 0.45 + est * 0.55);
+    if (p.age <= 22) return Math.round(p.ovr * 0.65 + est * 0.35);
+    if (p.age <= 24) return Math.round(p.ovr * 0.85 + est * 0.15);
+    return p.ovr;
+  }
+  function userMarketValue(state) {
+    const p = state.player, c = getCurrentClub(state);
+    const est = scoutedPotential(state);
+    const vOvr = p.age <= 21 ? p.ovr + (est - p.ovr) * 0.5 : p.age <= 23 ? p.ovr + (est - p.ovr) * 0.25 : p.ovr;
+    return estimateMarketValue(Math.round(vOvr), p.age, c.tier, c.country);
+  }
+
+  // Clubs above you that would plausibly send a scout (cached for a few weeks)
+  function radarCandidates(state) {
+    const p = state.player, cur = getCurrentClub(state);
+    const key = `${state.season}_${Math.floor(state.week / 6)}_${state.clubId}_${p.ovr}`;
+    if (p._radarKey === key && Array.isArray(p._radarPool)) return p._radarPool;
+    const est = scoutedPotential(state), ev = clubEvalOvr(p, est), vis = getPlayerVisibility(state);
+    const curCoeff = D.COUNTRIES[cur.country]?.uefaCoeff || 0.95;
+    const out = [];
+    for (const id in state.world.clubs) {
+      if (id === cur.id) continue;
+      const d = state.world.clubs[id], meta = getClubMeta(id);
+      if (RICH_LEAGUES[meta.country]) continue;                 // petro-dollar clubs come with money, not scouts
+      const same = meta.country === cur.country;
+      if (d.s < cur.strength + 1 && !(same && d.t < cur.tier)) continue;
+      if (d.s > ev + 9) continue;
+      if (same) { if (cur.tier - d.t > 2) continue; }
+      else {
+        const c = D.COUNTRIES[meta.country]?.uefaCoeff || 0.95;
+        if (d.t > 2 || (d.t === 2 && c < 1.15)) continue;
+        if (c < curCoeff - 0.1) continue;
+        if (vis < 0.35 && cur.tier >= 3) continue;
+      }
+      const w = (same ? 3 : 1.1) * Math.exp(-Math.pow(d.s - (ev + 3), 2) / 40) * (0.7 + (d.f || 2) * 0.15);
+      if (w > 0.02) out.push({ id, w });
+    }
+    out.sort((a, b) => b.w - a.w);
+    p._radarPool = out.slice(0, 40);
+    p._radarKey = key;
+    return p._radarPool;
+  }
+
+  const radarStage = i => i >= 80 ? 'Teklif hazırlığında' : i >= 60 ? 'Yakından takipte' : i >= 35 ? 'İzliyor' : 'Scout gönderdi';
+
+  // Weekly: good matches put you on scouts' lists; bad ones and time make them lose interest
+  function updateScoutRadar(state, matchRes) {
+    const p = state.player;
+    if (!p) return;
+    if (!p.radar || typeof p.radar !== 'object') p.radar = {};
+    ensureSpell(state);
+    const lm = matchRes && state.lastMatch && state.lastMatch.week === state.week ? state.lastMatch : null;
+    for (const id in p.radar) {
+      const r = p.radar[id];
+      r.i -= 1.1;
+      if (lm && lm.played && lm.rating < 6.2) r.i -= 3;
+      if (r.i <= 0 || id === state.clubId) delete p.radar[id];
+    }
+    if (!lm || !lm.played || lm.minutes < 30) return;
+    const vis = getPlayerVisibility(state);
+    const est = scoutedPotential(state);
+    const youth = p.age <= 21 ? clamp((est - p.ovr) / 10, 0, 1.2) : 0;
+    const bigStage = /Şampiyonlar|Avrupa|Konferans|Champions|Europa|Conference/i.test(lm.compName || '') ? 0.4 : 0;
+    const show = (lm.rating - 6.7) * 0.9 + (lm.pGoals || 0) * 0.25 + (lm.pAssists || 0) * 0.15 + youth * 0.4 + bigStage;
+    if (show <= 0) return;
+    if (Math.random() > clamp(0.12 + show * 0.25 + vis * 0.1, 0, 0.75)) return;
+    const pool = radarCandidates(state);
+    if (!pool.length) return;
+    // clubs already watching tend to come back for another look
+    const weighted = pool.map(c => ({ id: c.id, w: c.w * (p.radar[c.id] ? 2.2 : 1) }));
+    const [c] = weightedSample(weighted, 1);
+    const r = p.radar[c.id] || (p.radar[c.id] = { i: 0, since: absWeek(state), seen: 0 });
+    r.i = clamp(r.i + 8 + show * 10 + youth * 6, 0, 100);
+    r.seen++; r.last = absWeek(state);
+    // keep the list realistic: a handful of clubs at most
+    const ids = Object.keys(p.radar).sort((a, b) => p.radar[b].i - p.radar[a].i);
+    ids.slice(8).forEach(id => delete p.radar[id]);
+    // passive news only (never a question)
+    const meta = getClubMeta(c.id);
+    const quietNews = !p._radarNews || absWeek(state) - p._radarNews >= 3;
+    if (r.i >= 70 && !r.n2) {
+      r.n2 = r.n1 = true; p._radarNews = absWeek(state);
+      addFeed(state, { title: `Radar: ${meta.name} seni yakından takip ediyor`, body: `${meta.name} (${D.COUNTRIES[meta.country]?.name || ''}) scout'ları son haftalarda ${r.seen} maçını izledi. Basına göre kulüp transfer döneminde nabız yoklayabilir.`, tone: 'positive' });
+    } else if (r.i >= 35 && !r.n1 && quietNews) {
+      r.n1 = true; p._radarNews = absWeek(state);
+      addFeed(state, { title: `Tribünde scout: ${meta.name}`, body: `${meta.name} gözlemcisi maçını izledi${lm.rating >= 7.5 ? ` ve ${lm.rating} puanlık performansını not aldı` : ''}. Henüz resmi bir ilgi yok.`, tone: 'neutral' });
+    }
+  }
+
+  function spellGoodTerms(p) {
+    return !p.transferDemand && (p.trust ?? 50) >= 48 && (p.fans ?? 50) >= 50 && (p.boardRel ?? 55) >= 40;
+  }
+  // The current club spell; closing it writes an entry to the career club history
+  function ensureSpell(state) {
+    const p = state.player;
+    if (!Array.isArray(p.clubHistory)) p.clubHistory = [];
+    if (p.spell && p.spell.clubId !== state.clubId) closeSpell(state, p.spell.loan ? 'loan' : 'move');
+    if (!p.spell) {
+      p.spell = { clubId: state.clubId, from: state.season, apps0: p.careerTotals.apps || 0, goals0: p.careerTotals.goals || 0, assists0: p.careerTotals.assists || 0, loan: !!p.loan, good: true };
+    }
+    p.spell.good = spellGoodTerms(p);
+  }
+  function closeSpell(state, how) {
+    const p = state.player, sp = p.spell;
+    if (!sp) return;
+    const meta = getClubMeta(sp.clubId);
+    const apps = (p.careerTotals.apps || 0) - sp.apps0;
+    p.spell = null;
+    if (apps === 0 && sp.from === state.season && how !== 'loan') return; // signed and moved on in the same window
+    p.clubHistory.push({
+      clubId: sp.clubId, name: meta.name, from: sp.from, to: state.season,
+      apps, goals: (p.careerTotals.goals || 0) - sp.goals0, assists: (p.careerTotals.assists || 0) - sp.assists0,
+      good: sp.forceGood !== undefined ? sp.forceGood : sp.clubId === state.clubId ? spellGoodTerms(p) : sp.good, how: sp.loan ? 'loan' : how, rival: !!sp.rival
+    });
+    if (p.clubHistory.length > 20) p.clubHistory.shift();
+    p.spell = null;
+  }
+
+  // What a club can realistically pay as a transfer fee (finance level × strength of the league)
+  const NON_EURO = { BR: 1, AR: 1, MX: 1, US: 1, JP: 1, KR: 1, SA: 1 };
+  function clubMaxFee(state, id) {
+    const d = state.world.clubs[id], meta = getClubMeta(id);
+    const base = [0, 0.5e6, 2e6, 6e6, 22e6, 70e6][clamp(d.f || 2, 1, 5)];
+    const coeff = D.COUNTRIES[meta.country]?.uefaCoeff || 0.95;
+    const tierF = d.t === 1 ? 1 : d.t === 2 ? 0.5 : d.t === 3 ? 0.25 : 0.12;
+    const leagueF = NON_EURO[meta.country] && meta.country !== 'SA' ? 0.35 : Math.pow(coeff / 1.2, 3);
+    return base * tierF * leagueF * clamp(0.85 + (d.s - 70) * 0.03, 0.35, 1.6);
+  }
+
+  // Fierce rivalries: moving directly between these clubs is never forgiven by the old fans
+  const RIVAL_PAIRS = [
+    ['Galatasaray', 'Fenerbahçe'], ['Galatasaray', 'Beşiktaş'], ['Fenerbahçe', 'Beşiktaş'], ['Trabzonspor', 'Fenerbahçe'],
+    ['Real Madrid', 'FC Barcelona'], ['Real Madrid', 'Atlético de Madrid'], ['Sevilla FC', 'Real Betis Balompié'],
+    ['Celtic FC', 'Rangers FC'], ['Inter Milan', 'AC Milan'], ['Juventus FC', 'Inter Milan'], ['AS Roma', 'SS Lazio'],
+    ['Liverpool FC', 'Everton FC'], ['Liverpool FC', 'Manchester United'], ['Manchester United', 'Manchester City'],
+    ['Arsenal FC', 'Tottenham Hotspur'], ['Chelsea FC', 'Tottenham Hotspur'], ['CA Boca Juniors', 'CA River Plate'],
+    ['SL Benfica', 'FC Porto'], ['SL Benfica', 'Sporting CP'], ['FC Porto', 'Sporting CP'], ['Ajax', 'Feyenoord'],
+    ['Paris Saint-Germain', 'Olympique Marseille'], ['Borussia Dortmund', 'FC Schalke 04'], ['Olympiacos Piraeus', 'Panathinaikos FC'],
+    ['Al-Hilal', 'Al-Nassr'], ['Al-Ittihad', 'Al-Ahli']
+  ];
+  function isRivalMove(fromId, toId) {
+    const a = getClubMeta(fromId)?.name, b = getClubMeta(toId)?.name;
+    return RIVAL_PAIRS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+  }
+
+  // UK work permit (GBE points, simplified): Premier League / Championship need caps, a strong league or real quality
+  function workPermitOk(state, club) {
+    if (club.country !== 'EN' || club.tier > 2) return true;
+    if (['EN', 'SC'].includes(state.nationality)) return true;
+    const p = state.player, cur = getCurrentClub(state);
+    const caps = p.careerTotals.intlCaps || 0;
+    const curCoeff = D.COUNTRIES[cur.country]?.uefaCoeff || 0.95;
+    return caps >= 5 || p.ovr >= 80 || (cur.tier === 1 && curCoeff >= 1.25 && p.ovr >= 72) || (p.age <= 21 && caps + (p.careerTotals.u21Caps || 0) >= 8);
+  }
+
+  // Market realism applied to every bid: contract length sets the fee, your club may refuse to sell,
+  // the UK needs a work permit, and in the last contract year foreign clubs offer a pre-contract (Bosman).
+  function applyMarketRealism(state, offers, windowType, ctx) {
+    const p = state.player, cur = ctx.curClub;
+    for (let i = offers.length - 1; i >= 0; i--) {
+      const o = offers[i];
+      if (o.type !== 'transfer') continue;
+      const club = getClub(state, o.clubId);
+      if (!workPermitOk(state, club)) {
+        offers.splice(i, 1);
+        addFeed(state, { title: `Çalışma izni engeli: ${o.clubName}`, body: `${o.clubName} seninle ilgilendi ama İngiltere'de oynamak için gereken çalışma izni (GBE) puanın yetersiz: daha fazla milli maç, daha güçlü bir lig ya da daha yüksek seviye gerekiyor.`, tone: 'warning' });
+        continue;
+      }
+      if (o.transferFee > 0) {
+        o.transferFee = Math.round(o.transferFee * (p.contractYears <= 1 ? 0.55 : p.contractYears === 2 ? 0.85 : 1) / 5000) * 5000;
+      }
+      // Bosman: last contract year, January → a free pre-contract with a foreign club
+      if (windowType === 'winter' && p.contractYears <= 1 && !p.loan && club.country !== cur.country) {
+        o.preContract = true; o.transferFee = 0;
+        o.signingBonus = Math.round(o.annualSalary * rand(0.35, 0.7) / 500) * 500;
+        o.interestNote = `${o.interestNote} Sözleşmen bu sezon bittiği için bonservissiz ön sözleşme öneriyorlar: sezon sonunda bedelsiz katılırsın.`;
+        continue;
+      }
+      // Your club decides whether to sell a key player under a long contract
+      const key = !p.loan && p.contractYears >= 2 && (p.trust ?? 50) >= 66 && getMinutesShare(state) >= 0.6;
+      if (!key || o.tag === 'petro') continue;
+      const rival = isRivalMove(cur.id, club.id);
+      const sameLeagueRival = club.country === cur.country && club.tier === cur.tier && club.strength <= cur.strength + 3;
+      if (!rival && !sameLeagueRival && club.strength > cur.strength + 4) continue; // a clear step up: they let you go
+      const demand = Math.round(o.transferFee * (rival ? 2.2 : 1.5) / 5000) * 5000;
+      if (Math.random() < (rival ? 0.25 : 0.5)) {
+        o.transferFee = demand;
+        o.interestNote = `${o.interestNote} ${cur.name} "satılık değil" dedi; ${o.clubName} bonservisi ${formatEuro(demand)} seviyesine çıkararak kulübünü ikna etti.`;
+      } else {
+        offers.splice(i, 1);
+        addFeed(state, { title: `${cur.name}, ${o.clubName}'ın teklifini reddetti`, body: `${o.clubName} senin için ${formatEuro(o.transferFee)} teklif etti ama kulübün seni kilit oyuncu olarak görüyor ve ${formatEuro(demand)} altına satmayacağını açıkladı.`, tone: 'neutral' });
+      }
+    }
+    for (const o of offers) if (o.type === 'transfer' && isRivalMove(cur.id, o.clubId)) {
+      o.rivalMove = true;
+      o.interestNote = `${o.interestNote} Dikkat: ezeli rakibe transfer! ${cur.name} taraftarı bunu asla affetmez.`;
+    }
+  }
+
+  // A former club where you left on good terms may want you back
+  function formerClubOffer(state, windowType, ctx) {
+    const p = state.player;
+    if (p.loan) return null;
+    const seen = new Set();
+    const exes = (p.clubHistory || []).slice().reverse().filter(h => {
+      if (seen.has(h.clubId)) return false; seen.add(h.clubId);
+      return h.good && h.clubId !== state.clubId && h.apps >= 12 && state.season - h.to >= 1;
+    });
+    for (const h of exes) {
+      const dyn = state.world.clubs[h.clubId];
+      if (!dyn) continue;
+      const fit = dyn.s - ctx.evalOvr;
+      if (fit > 7 || fit < -12) continue;
+      if (dyn.s < ctx.curClub.strength - 8 && p.age < 30 && ctx.minutesShare >= 0.5) continue; // no reason to go back down yet
+      const affection = clamp(h.apps / 80, 0.2, 1) + clamp((h.goals + h.assists) / 60, 0, 0.6) + (h.how === 'loan' ? 0.1 : 0);
+      const chance = (windowType === 'summer' ? 0.22 : 0.08) * (0.6 + affection) * (p.age >= 29 ? 1.4 : 1) * (ctx.minutesShare < 0.5 ? 1.4 : 1);
+      if (Math.random() >= chance) continue;
+      const club = getClub(state, h.clubId);
+      const offer = buildPlayerOffer(state, club, false, false);
+      offer.tag = 'former';
+      offer.startTrust = clamp(offer.startTrust + 10, 40, 90);
+      offer.managerOpinion = 'Yüksek (Kulübün Eski Oyuncusu)';
+      offer.patience = Math.max(offer.patience, 85);
+      offer.interestNote = `Eski kulübün ${h.name} seni geri istiyor. ${h.from}/${String(h.from + 1).slice(-2)}–${h.to}/${String(h.to + 1).slice(-2)} arası ${h.apps} maçta ${h.goals} gol, ${h.assists} asist yaptın ve kapıyı iyi kapatarak ayrıldın; taraftar seni unutmadı.`;
+      return offer;
+    }
+    return null;
+  }
+
+  // Saudi Pro League & MLS: big money for established names, a step down in sporting level
+  function richLeagueOffer(state, windowType, ctx) {
+    const p = state.player;
+    if (p.loan) return null;
+    const cur = ctx.curClub;
+    const rep = p.ovr + ((p.careerTotals.intlCaps || 0) >= 10 ? 3 : 0) + ((p.mediaRep ?? 50) - 50) * 0.05 + clamp((ctx.avg - 7.0) * 3, -2, 3);
+    let sa = 0, us = 0;
+    if (p.age >= 26 && rep >= 76) sa = 0.10 + (rep - 76) * 0.04 + (p.age - 26) * 0.025;
+    if (p.age >= 23 && rep >= 84) sa = Math.max(sa, 0.15 + (rep - 84) * 0.05);
+    if (p.age >= 29 && rep >= 72) us = 0.06 + (rep - 72) * 0.02 + (p.age - 29) * 0.03;
+    if (windowType === 'winter') { sa *= 0.4; us *= 0.4; }
+    if (cur.country === 'SA') sa = 0;
+    if (cur.country === 'US') us = 0;
+    let country = null;
+    if (Math.random() < clamp(sa, 0, 0.6)) country = 'SA';
+    else if (Math.random() < clamp(us, 0, 0.35)) country = 'US';
+    if (!country || !state.world.leagues[country]?.[1]) return null;
+    const ids = state.world.leagues[country][1].clubIds.slice();
+    const cands = ids.map(id => { const d = state.world.clubs[id]; return { id, w: Math.pow(d.f || 2, 2) * Math.exp((d.s - 70) / 6) }; });
+    const [c] = weightedSample(cands, 1);
+    if (!c) return null;
+    const club = getClub(state, c.id);
+    const offer = buildPlayerOffer(state, club, false, false);
+    const market = estimateAnnualSalary(p.ovr, Math.min(cur.tier, 2), cur.country);
+    const mult = country === 'SA' ? rand(2.3, 3.6) : rand(1.3, 1.8);
+    offer.annualSalary = Math.round(Math.max(p.salary, market) * mult / 5000) * 5000;
+    offer.signingBonus = Math.round(offer.annualSalary * (country === 'SA' ? rand(0.4, 0.8) : rand(0.1, 0.25)) / 5000) * 5000;
+    offer.transferFee = p.contractYears <= 1 && state.week >= 42 ? 0 : Math.round(p.value * (country === 'SA' ? rand(1.0, 1.45) : rand(0.6, 0.9)) / 5000) * 5000;
+    offer.contractYears = country === 'SA' ? randInt(2, 3) : randInt(2, 3);
+    offer.starterChance = clamp(offer.starterChance + 25, 70, 97);
+    offer.managerOpinion = country === 'SA' ? 'Yüksek (Kulüp Başkanı Bizzat İstedi)' : 'Yüksek (Designated Player)';
+    offer.patience = 96;
+    offer.upperLeagueShockWarning = false;
+    offer.tag = country === 'SA' ? 'petro' : 'mls';
+    const x = (offer.annualSalary / Math.max(1, p.salary)).toFixed(1).replace('.', ',');
+    offer.interestNote = country === 'SA'
+      ? `Suudi Arabistan'dan servet teklifi: ${club.name} maaşını yaklaşık ${x} katına çıkarmayı ve yüklü imza parası vermeyi öneriyor. Sportif seviye ve vitrin düşer, milli takım ve Avrupa kulüplerinin radarı için risk.`
+      : `MLS'ten "Designated Player" teklifi: ${club.name} seni yıldız oyuncusu olarak istiyor (maaş ~${x} kat). Daha rahat bir lig, ABD'de yeni bir hayat.`;
+    return offer;
+  }
+
   // Does this club actually need a player like you in your position? (their real squad: starters vs. you)
   const POS_SLOTS = { GK: 1, FB: 2, CB: 2, CDM: 1, CM: 1, CAM: 1, W: 2, ST: 1 };
-  function clubPositionNeed(state, clubId, pos, ovr, age) {
+  function clubPositionNeed(state, clubId, pos, ovr, age, est = ovr) {
     const posName = (D.POSITIONS[pos]?.name || pos).toLocaleLowerCase('tr-TR');
     const pool = getMatchPool(state, clubId).filter(x => x.pos === pos).sort((a, b) => b.ovr - a.ovr);
     const slots = POS_SLOTS[pos] || 1;
@@ -3388,6 +3681,7 @@
     const better = pool.filter(x => x.ovr > ovr).length;
     if (ovr >= weakest.ovr + 2) return { level: 2.3, note: `${posName} mevkiinde ilk 11'leri senden zayıf (${weakest.name}, ${weakest.ovr})` };
     if (ovr >= weakest.ovr - 1) return { level: 1.3, note: `${posName} mevkiinde ilk 11 için ${weakest.name} ile yarışacaksın` };
+    if (age <= 21 && est >= weakest.ovr) return { level: 1.2, note: `seni geleceğin as ${posName} oyuncusu olarak görüyorlar (scout raporlarında potansiyel ~${est})` };
     if (age <= 21 && better <= slots + 1) return { level: 0.6, note: 'Geleceğe yatırım: seni yedekten geliştirmek istiyorlar' };
     if (better <= slots) return { level: 0.45, note: `${posName} mevkiine rotasyon oyuncusu arıyorlar` };
     return { level: 0, note: '' }; // they already have enough better players there
@@ -3395,6 +3689,9 @@
 
   function scorePlayerSuitor(state, id, ctx) {
     const { p, curClub, vis, agent, minutesShare, avg } = ctx;
+    const ev = ctx.evalOvr ?? p.ovr;
+    const rad = p.radar && p.radar[id];
+    const radI = rad ? rad.i : 0;
     const dyn = state.world.clubs[id];
     const meta = getClubMeta(id);
     const tgtS = dyn.s;
@@ -3405,9 +3702,16 @@
     const curCoeff = D.COUNTRIES[curClub.country]?.uefaCoeff || 0.95;
 
     // 1. Quality fit: the club must rate the player and the player must be able to compete there
-    const gapToPlayer = tgtS - p.ovr;
-    if (gapToPlayer > 8 || gapToPlayer < -8) return null;
-    if (gapToPlayer > 4 && avg < 7.1 && vis < 0.9) return null; // big step-up needs a strong season
+    // Saudi / MLS clubs come through their own money-driven channel (richLeagueOffer)
+    if (RICH_LEAGUES[meta.country] && !(meta.country === state.nationality)) return null;
+    // South American / Asian clubs don't scout players in Europe (except their own nationals coming home)
+    if (NON_EURO[meta.country] && meta.country !== curClub.country && meta.country !== state.nationality && !NON_EURO[curClub.country]) return null;
+    // The club has to be able to afford you (free agents and loans aside)
+    const freeSoon = p.contractYears <= 1;
+    if (!freeSoon && (p.value || 0) * 0.85 > clubMaxFee(state, id) && !p.wantsLoan) return null;
+    const gapToPlayer = tgtS - ev;
+    if (gapToPlayer > 8 || tgtS - p.ovr < -8) return null;
+    if (gapToPlayer > 4 && avg < 7.1 && vis < 0.9 && !ctx.prospect && radI < 60) return null; // big step-up needs a strong season
 
     // 2. Direction: weaker clubs only come in when the player is not getting minutes, or is ageing
     const stepDown = tgtS < curClub.strength - 3 || tgtTier > curClub.tier;
@@ -3419,7 +3723,7 @@
     if (sameCountry) {
       const tierJump = curClub.tier - tgtTier; // >0 = higher league
       if (tierJump > 2) return null;
-      if (tierJump === 2 && !(avg >= 7.3 || p.ovr >= tgtS)) return null;
+      if (tierJump === 2 && !(avg >= 7.3 || ev >= tgtS || radI >= 60)) return null;
       if (tgtTier - curClub.tier > 1) return null;
       note = tierJump > 0 ? 'Scout raporların üst ligin dikkatini çekti' : tierJump < 0 ? 'Düzenli forma süresi vaat ediyorlar' : 'Ligdeki performansını yakından takip ettiler';
     } else if (homeComing) {
@@ -3429,8 +3733,8 @@
       // Foreign lower-league clubs don't scout abroad
       if (tgtTier > 2) return null;
       if (tgtTier === 2 && tgtCoeff < 1.15) return null;
-      if (vis < 0.55 && curClub.tier >= 3) return null;
-      if (vis < 0.4) return null;
+      if (vis < 0.55 && curClub.tier >= 3 && radI < 50) return null;
+      if (vis < 0.4 && radI < 50) return null;
       const rich = RICH_LEAGUES[meta.country] && tgtTier === 1;
       // Petro-dollar / MLS moves are for established players, not teenagers looking for minutes
       if (rich && p.age < 25 && tgtCoeff <= curCoeff + 0.1) return null;
@@ -3442,21 +3746,24 @@
       if (!knows && agent.id === 'none' && p.ovr < 68) return null;
       note = rich && tgtCoeff < curCoeff ? 'Çok yüksek maaşla seni ikna etmeye çalışıyorlar' : 'Yurt dışı scout ağı seni listeye aldı';
     }
+    if (radI >= 50) note = `Scout'ları ${rad.seen} maçını izledi, aylardır seni takip ediyorlardı`;
+    else if (ctx.prospect && tgtS > curClub.strength + 4) note = sameCountry ? 'Ligin büyükleri genç yeteneğinin peşinde' : 'Avrupa kulüpleri genç yeteneğini keşfetti';
 
     // 4. Squad need: no need at your position = no offer
-    const need = clubPositionNeed(state, id, p.pos, p.ovr, p.age);
+    const need = clubPositionNeed(state, id, p.pos, p.ovr, p.age, ctx.est ?? p.ovr);
     if (need.level <= 0) return null;
 
     // 5. Weight: same country & logical step-ups are far more likely
     let w = need.level;
     w *= sameCountry ? 4 : homeComing ? 1.6 : 0.7 * agent.reach * clamp(vis, 0.4, 1.8);
-    const ideal = p.ovr + 2;
+    const ideal = ev + 2;
     w *= Math.exp(-Math.pow(tgtS - ideal, 2) / 30);
+    if (radI) w *= 1 + radI / 25;                       // clubs that have been watching you are the ones who bid
     if (!stepDown && tgtS > curClub.strength) w *= 1.4;
     if (stepDown) w *= 0.5;
     w *= 0.7 + (dyn.f || 2) * 0.15; // richer clubs buy more
     if (p.age >= 32 && !stepDown) w *= 0.5; // veterans rarely get step-ups
-    return { id, w, note, needNote: need.note, stepDown, sameCountry };
+    return { id, w, note, needNote: need.note, stepDown, sameCountry, radar: radI >= 50, prospect: !!ctx.prospect && tgtS > curClub.strength + 4 };
   }
 
   function generateTransferOffers(state, windowType) {
@@ -3474,15 +3781,21 @@
       if (windowType === 'summer' && !onLoan && p.contractYears <= 1 && (p.trust >= 38 || (p.boardRel ?? 55) >= 50)) {
         offers.push(buildPlayerOffer(state, curClub, true, false));
       }
-      // No new suitors in the middle of a loan spell
+      // No new suitors in the middle of a loan spell, or once a pre-contract is signed
       if (onLoan && windowType === 'winter') return offers;
+      if (p.preContract) return [];
 
+      ensureSpell(state);
+      const est = scoutedPotential(state);
       const ctx = {
-        p, curClub, agent,
+        p, curClub, agent, est,
+        evalOvr: clubEvalOvr(p, est),
         vis: getPlayerVisibility(state),
         minutesShare: getMinutesShare(state),
         avg: getPlayerSeasonAvg(state)
       };
+      // a real prospect: young, clearly more to come, and showing it on the pitch
+      ctx.prospect = p.age <= 21 && est - p.ovr >= 7 && ctx.avg >= 6.75 && ctx.minutesShare >= 0.3;
       const scored = allIds.map(id => scorePlayerSuitor(state, id, ctx)).filter(Boolean);
 
       // How many clubs actually bid depends on the season you had
@@ -3492,17 +3805,25 @@
         + (clamp(p.form, 40, 84) - 60) / 40
         + (ctx.vis - 0.6) * 0.8
         + (p.transferDemand ? 0.8 : 0) + (p.wantsLoan ? 0.8 : 0)
-        + (ctx.minutesShare < 0.4 ? 0.5 : 0);
+        + (ctx.minutesShare < 0.4 ? 0.5 : 0)
+        + (ctx.prospect ? 0.6 + clamp((est - p.ovr - 7) * 0.08, 0, 0.6) : 0)
+        + clamp(Object.values(p.radar || {}).filter(r => r.i >= 60).length * 0.45, 0, 1.2);
       if (p.injuryWeeksLeft >= 6) interest -= 1.5;
       const targetCount = clamp(Math.round(interest + rand(-0.5, 0.5)), 0, windowType === 'summer' ? 3 : 1);
 
-      for (const pickd of weightedSample(scored, targetCount)) {
+      // Special channels: a former club calling you back, Saudi / MLS money
+      const special = [formerClubOffer(state, windowType, ctx), richLeagueOffer(state, windowType, ctx)].filter(Boolean);
+      const taken = new Set(special.map(o => o.clubId));
+      for (const pickd of weightedSample(scored.filter(x => !taken.has(x.id)), targetCount)) {
         const target = getClub(state, pickd.id);
         const isLoan = !onLoan && (p.age <= 22 || p.wantsLoan) && pickd.stepDown && (ctx.minutesShare < 0.6 || p.wantsLoan || Math.random() < 0.3);
         const offer = buildPlayerOffer(state, target, false, isLoan);
         offer.interestNote = isLoan ? `Gelişimin için düzenli süre vermek istiyorlar (kiralık). ${pickd.needNote}` : `${pickd.note}. ${pickd.needNote.charAt(0).toLocaleUpperCase('tr-TR') + pickd.needNote.slice(1)}.`;
+        if (!isLoan) offer.tag = pickd.radar ? 'radar' : pickd.prospect ? 'prospect' : null;
         offers.push(offer);
       }
+      offers.push(...special.slice(0, windowType === 'summer' ? 2 : 1));
+      applyMarketRealism(state, offers, windowType, ctx);
     } else {
       const m = state.manager;
       const maxTier = state.licenseLevel >= 3 ? 1 : state.licenseLevel >= 2 ? 2 : 3;
@@ -3572,7 +3893,8 @@
     const freeAgent = p.contractYears <= 1 && state.week >= 42;
     const transferFee = (isRenewal || freeAgent || isLoan) ? 0 : Math.round(p.value * rand(0.90, 1.28) / 5000) * 5000;
     const buyOptionFee = isLoan ? Math.round(p.value * 1.15 / 5000) * 5000 : 0;
-    const annualSalary = Math.round(estimateAnnualSalary(Math.max(p.ovr, targetClub.strength - 2), targetClub.tier, targetClub.country) * (isRenewal ? 1.05 : rand(0.95, 1.22)) / 500) * 500;
+    const salaryLevel = p.age <= 21 ? Math.min(Math.max(p.ovr, targetClub.strength - 2), p.ovr + 4) : p.age <= 23 ? Math.min(Math.max(p.ovr, targetClub.strength - 2), p.ovr + 6) : Math.max(p.ovr, targetClub.strength - 2);
+    const annualSalary = Math.round(estimateAnnualSalary(salaryLevel, targetClub.tier, targetClub.country) * (isRenewal ? 1.05 : rand(0.95, 1.22)) / 500) * 500;
     const signingBonus = Math.round(annualSalary * (freeAgent ? rand(0.35, 0.70) : rand(0.08, 0.22)) / 500) * 500;
     const sellOnPct = (!isRenewal && !freeAgent && !isLoan && curClub.tier >= 2) ? pick([10, 15, 20]) : 0;
 
@@ -3640,6 +3962,25 @@
 
     if (state.mode === 'player') {
       const p = state.player;
+      if (offer.preContract && state.week < MAX_WEEK) {
+        // Bosman pre-contract: you stay until the season ends, then join for free
+        p.preContract = { ...offer, preContract: false, transferFee: 0, signedSeason: state.season };
+        p.trust = clamp((p.trust ?? 50) - 8, 20, 99);
+        p.boardRel = clamp((p.boardRel ?? 55) - 15, 0, 100);
+        state.offers = [];
+        addFeed(state, { title: `Ön sözleşme: ${offer.clubName}`, body: `${offer.clubName} ile bonservissiz ön sözleşme imzaladın. Sezon sonunda ${oldClub.name}'dan ayrılacaksın; yönetim ve hoca bu haberden pek hoşlanmadı.`, tone: 'milestone' });
+        saveToSlot(state);
+        return true;
+      }
+      if (offer.type !== 'renewal') {
+        ensureSpell(state);
+        if (p.spell && p.spell.clubId === state.clubId) {
+          // how you leave decides whether the door stays open: a rival move burns the bridge
+          p.spell.forceGood = spellGoodTerms(p) && !offer.rivalMove;
+          if (offer.rivalMove) p.spell.rival = true;
+        }
+        closeSpell(state, offer.type);
+      }
       if (offer.type === 'loan' && !p.loan) {
         // Parent club keeps your contract; you return at season end unless the buy option is used
         p.loan = {
@@ -3663,14 +4004,16 @@
       state.finance.cash += offer.signingBonus;
       if (offer.type === 'renewal') { p.trust = clamp(p.trust + 10, 20, 99); p.fans = clamp(p.fans + 10, 20, 99); }
       else {
-        p.trust = offer.startTrust; p.fans = 56; p.isCaptain = false; p.transferDemand = false;
+        p.trust = offer.startTrust; p.fans = offer.tag === 'former' ? 74 : offer.rivalMove ? 48 : 56; p.isCaptain = false; p.transferDemand = false;
+        if (p.radar) delete p.radar[newClub.id];
         p.tacticalFit = clamp((p.tacticalFit ?? 68) - 20, 25, 100);
         p.justPromotedOrJumped = offer.upperLeagueShockWarning || (oldClub.tier - newClub.tier >= 2);
         state.squad = buildRealClubSquad(newClub);
       }
+      if (offer.type !== 'renewal') ensureSpell(state);
       if (!silent) {
         addFeed(state, {
-          title: offer.type === 'renewal' ? `Yeni Sözleşme: ${newClub.name}` : offer.type === 'loan' ? `KİRALIK: ${newClub.name}` : `RESMİ TRANSFER: ${newClub.name}!`,
+          title: offer.type === 'renewal' ? `Yeni Sözleşme: ${newClub.name}` : offer.type === 'loan' ? `KİRALIK: ${newClub.name}` : offer.tag === 'former' ? `EVE DÖNÜŞ: ${newClub.name}!` : `RESMİ TRANSFER: ${newClub.name}!`,
           body: offer.type === 'loan'
             ? `${p.loan?.parentName || oldClub.name}, seni 1 sezonluğuna ${newClub.name} (${newClub.leagueName}) takımına kiraladı. Sezon sonunda kulübüne döneceksin${offer.buyOptionFee ? ` (satın alma opsiyonu: ${formatEuroFull(offer.buyOptionFee)})` : ''}.`
             : `${newClub.name} (${newClub.leagueName}) ile yıllık ${formatEuroFull(offer.annualSalary)} net maaş ve ${formatEuroFull(offer.signingBonus)} imza parasıyla ${offer.contractYears} yıllık sözleşme imzaladın.`,
@@ -4001,6 +4344,7 @@
     resolveEventChoice, negotiateOffer, acceptOffer,
     takeLanguageCourse, buyInvestment, togglePersonalStaff, changeAgent,
     toggleTrainingTarget, MAX_TRAIN_TARGETS, FM_GROUP,
+    scoutedPotential, radarStage,
     setRelationshipStage, pursueLicense, transitionToManager,
     setManagerTactic, inquireMarketPrice, acceptSquadBid, talkToSquadPlayer,
     signScoutPlayer, requestBudgetIncrease, distributePersonalBonus, investInClubOwnership,
