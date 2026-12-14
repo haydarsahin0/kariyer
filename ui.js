@@ -1113,13 +1113,13 @@
       </svg>`;
   }
 
-  function renderPlayerAvatarSVG(clubColor = '#10b981') {
+  function renderPlayerAvatarSVG(clubColor = '#059669') {
     return `
-      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-        <rect width="64" height="64" fill="#1e2f47"/>
-        <circle cx="32" cy="23" r="11" fill="#cbd5e1"/>
+      <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+        <rect width="64" height="64" fill="#e6eef8"/>
+        <circle cx="32" cy="23" r="11" fill="#64748b"/>
         <path d="M12 62 C12 45 20 38 32 38 C44 38 52 45 52 62 Z" fill="${clubColor}" opacity="0.95"/>
-        <path d="M25 38 L32 45 L39 38" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8"/>
+        <path d="M25 38 L32 45 L39 38" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.9"/>
       </svg>`;
   }
 
