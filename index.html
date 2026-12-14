@@ -3,12 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#f3f6fb" />
+  <meta name="theme-color" content="#14161a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>KARİYER 27 — Gerçek Veritabanlı Futbolcu &amp; Teknik Direktör Simülasyonu</title>
   <meta name="description" content="23 ülke, 80 lig (5. lige kadar), 1.180 gerçek kulüp ve Football Manager 1-20 oyuncu kartıyla hafta hafta ilerleyen kariyer simülasyonu." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3L42 10V23C42 34.2 34.4 42.1 24 45C13.6 42.1 6 34.2 6 23V10L24 3Z' fill='%2313221c' stroke='%2310b981' stroke-width='3'/%3E%3Ccircle cx='24' cy='22' r='6' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%2314161a'/%3E%3Ctext x='24' y='34' font-family='Arial Narrow,Arial' font-weight='700' font-size='26' fill='%23f2c230' text-anchor='middle'%3E27%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -18,29 +21,16 @@
       <div class="start-shell">
         <header class="start-hero">
           <div class="brand-lockup">
-            <div class="brand-emblem" aria-hidden="true">
-              <svg viewBox="0 0 48 48" width="46" height="46">
-                <path d="M24 3L42 10V23C42 34.2 34.4 42.1 24 45C13.6 42.1 6 34.2 6 23V10L24 3Z" fill="#13221c" stroke="#10b981" stroke-width="2.2"/>
-                <path d="M24 8L37 13.2V22.8C37 31.1 31.3 37.3 24 39.8C16.7 37.3 11 31.1 11 22.8V13.2L24 8Z" fill="#0d1714"/>
-                <path d="M24 13L31 19.5L28.5 29H19.5L17 19.5L24 13Z" fill="none" stroke="#10b981" stroke-width="1.8"/>
-                <circle cx="24" cy="22" r="2.8" fill="#f59e0b"/>
-              </svg>
-            </div>
-            <div>
-              <p class="eyebrow">2026/27 GERÇEK VERİTABANI · HAFTA HAFTA SİMÜLASYON</p>
-              <h1>KARİYER 27</h1>
-            </div>
-            <button type="button" class="btn-secondary btn-sm theme-switch-pill" id="btn-toggle-theme-start" title="Tema Değiştir">🌙 Akşam Modu</button>
+            <div class="wordmark" aria-label="Kariyer 27">KARİYER<span>27</span></div>
+            <button type="button" class="btn-secondary btn-sm theme-switch-pill" id="btn-toggle-theme-start" title="Tema değiştir">Gece modu</button>
           </div>
-          <p class="hero-subtitle">
-            Dünyanın <strong>73 ülkesinde</strong> doğ, <strong>23 ülke · 80 lig (5. lige kadar) · 1.180 gerçek kulüp</strong> ve <strong>Football Manager 1–20 oyuncu kartı</strong> ile 16 yaşından itibaren hafta hafta yüksel.
-          </p>
-          <div class="hero-stats-strip">
-            <span class="hero-stat-chip">🌍 73 Doğum Ülkesi</span>
-            <span class="hero-stat-chip">🏟️ 80 Lig (5. Lige Kadar)</span>
-            <span class="hero-stat-chip">🛡️ 1.180 Gerçek Kulüp &amp; Arma</span>
-            <span class="hero-stat-chip">📊 36 FM Özelliği (1–20)</span>
-          </div>
+          <p class="hero-subtitle">Futbolcu ya da teknik direktör olarak hafta hafta ilerleyen bir kariyer. Hocanla, yönetimle ve soyunma odasıyla ilişkin kariyerini şekillendirir.</p>
+          <dl class="hero-facts">
+            <div><dt>23</dt><dd>lig ülkesi</dd></div>
+            <div><dt>80</dt><dd>lig, 5. kademeye kadar</dd></div>
+            <div><dt>1.180+</dt><dd>gerçek kulüp</dd></div>
+            <div><dt>2026/27</dt><dd>güncel lig dağılımı</dd></div>
+          </dl>
         </header>
 
         <div class="start-grid">
@@ -152,12 +142,12 @@
 
               <div class="realism-note">
                 <span class="dot-indicator"></span>
-                <span><strong>Gerçek Veritabanı:</strong> Transfermarkt 2025/26 verileriyle derlenen gerçek kulüpler, gerçek kadro yıldızları, hafta hafta fikstür, sakatlık iyileşme sayacı ve gerçek kulüp armaları.</span>
+                <span><strong>Veri:</strong> Transfermarkt tabanlı kadrolar; Türkiye 2026/27 lig dağılımı (2. Lig Beyaz/Kırmızı, 3. Lig 3 grup, play-off'lar) güncel.</span>
               </div>
 
               <div class="form-actions">
                 <button type="submit" class="btn-primary btn-lg" id="btn-start-career">Kariyere Başla</button>
-                <button type="button" class="btn-secondary" id="btn-quick-random">🎲 Rastgele Ülke &amp; Kariyer</button>
+                <button type="button" class="btn-secondary" id="btn-quick-random">Rastgele kariyer</button>
               </div>
             </form>
           </div>
@@ -174,16 +164,16 @@
             <div id="start-slots-list" class="slots-list"></div>
             <div class="feature-summary">
               <div class="feature-item">
-                <strong>Hafta Hafta Fikstür &amp; Canlı Maç Özeti</strong>
-                <span>Her hafta maça çık, dakika dakika golleri ve gerçek takım arkadaşlarını gör; istersen 4 hafta veya transfer dönemine atla.</span>
+                <strong>Kulüp içi ilişkiler</strong>
+                <span>Hoca, başkan, kaptan ve menajer formuna, süre durumuna, sözleşmene ve lig sırana göre seninle konuşur. Verdiğin cevaplar forma, sözleşmeye ve transfere yansır.</span>
               </div>
               <div class="feature-item">
-                <strong>5 Kıta · 80 Gerçek Lig · 1.180 Kulüp</strong>
-                <span>Türkiye (5 kademe — BAL'a kadar), İngiltere (5), Almanya (5), İspanya (5), Fransa (5), İtalya (4), Portekiz (4), Brezilya (4), Arjantin, ABD, Japonya ve daha fazlası.</span>
+                <strong>Canlı maç ve detaylı rapor</strong>
+                <span>Maçı dakika dakika izle, ikinci yarı oyuna gir, istatistikleri, kadroları ve puanları maç raporunda gör.</span>
               </div>
               <div class="feature-item">
-                <strong>FM 1–20 Oyuncu Kartı, Pazarlık &amp; Kulübe</strong>
-                <span>36 parametreli (1–20) FM oyuncu kartı &amp; rol vurgusu, 16–19 yaş başlangıç, 10 dil, gayrimenkul, UEFA lisansları ve 50+1 kuralı.</span>
+                <strong>Gerçekçi lig yapıları</strong>
+                <span>Gruplu ligler, play-off'lar, terfi ve düşme. 1–20 oyuncu kartı, pazarlık, kiralık, dil ve lisanslar.</span>
               </div>
             </div>
           </div>
@@ -240,7 +230,7 @@
             <span class="date-season" id="tb-season">2026/27</span>
             <span class="date-phase" id="tb-date">Hafta 1</span>
           </div>
-          <button type="button" class="btn-icon" id="btn-toggle-theme" title="Tema Değiştir (Açık Stüdyo / Akşam Slate)" aria-label="Tema Değiştir">🌙</button>
+          <button type="button" class="btn-icon btn-theme" id="btn-toggle-theme" title="Tema değiştir" aria-label="Tema değiştir">Gece</button>
           <button type="button" class="btn-icon" id="btn-open-menu" title="Kayıt &amp; Ayarlar">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 6h16M4 12h16M4 18h16"/>
@@ -252,14 +242,18 @@
       <!-- PRIMARY NAVIGATION TABS -->
       <nav class="main-nav" role="tablist" aria-label="Oyun Sekmeleri">
         <button type="button" class="nav-tab active" data-tab="story" id="tab-btn-story">
-          <span class="tab-label">Maç Günü &amp; Akış</span>
+          <span class="tab-label">Maç Günü</span>
           <span class="tab-badge hidden" id="badge-story">!</span>
         </button>
+        <button type="button" class="nav-tab" data-tab="talks" id="tab-btn-talks">
+          <span class="tab-label">Kulüp İçi</span>
+          <span class="tab-badge hidden" id="badge-talks">0</span>
+        </button>
         <button type="button" class="nav-tab" data-tab="leagues" id="tab-btn-leagues">
-          <span class="tab-label">Dünya Ligleri &amp; Kupalar</span>
+          <span class="tab-label">Ligler &amp; Kupalar</span>
         </button>
         <button type="button" class="nav-tab" data-tab="profile" id="tab-btn-profile">
-          <span class="tab-label">Profil &amp; İstatistik</span>
+          <span class="tab-label">Profil</span>
         </button>
         <button type="button" class="nav-tab" data-tab="life" id="tab-btn-life">
           <span class="tab-label">Finans &amp; Hayat</span>
@@ -287,7 +281,7 @@
 
               <div class="panel feed-panel">
                 <div class="panel-header">
-                  <h3>Kariyer Akışı &amp; Haberler</h3>
+                  <h3>Haberler</h3>
                   <span class="panel-meta" id="feed-count">0 kayıt</span>
                 </div>
                 <div id="story-feed" class="story-feed"></div>
@@ -313,13 +307,18 @@
 
               <div class="panel quick-offers-card" id="side-offers-card">
                 <div class="panel-header">
-                  <h3>Transfer &amp; Gündem</h3>
+                  <h3>Transfer masası</h3>
                   <span id="side-offers-count" class="pill-subtle">0</span>
                 </div>
                 <div id="side-offers-body" class="side-offers-scroll"></div>
               </div>
             </aside>
           </div>
+        </section>
+
+        <!-- TAB: CLUB CONVERSATIONS -->
+        <section id="panel-talks" class="tab-panel">
+          <div id="talks-content"></div>
         </section>
 
         <!-- TAB 2: WORLD LEAGUES & CUPS -->
@@ -374,6 +373,7 @@
   <script src="world_db.js"></script>
   <script src="data.js"></script>
   <script src="engine.js"></script>
+  <script src="talks.js"></script>
   <script src="ui.js"></script>
 </body>
 </html>

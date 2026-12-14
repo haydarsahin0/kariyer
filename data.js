@@ -144,6 +144,95 @@
   // Real-world database compiled from Transfermarkt 2025/26 + JoseArroyave/Luukhopman Logo Catalogs
   const COUNTRIES = global.KariyerWorldDB || {};
 
+  /* ---------- Türkiye 2026/27: gerçek lig dağılımı + gruplu 2. Lig / 3. Lig / BAL ----------
+     Kaynak: TFF / Wikipedia 2026-27 sezonu kadroları. Var olan kulüpler (logo, oyuncu verisiyle)
+     doğru lige taşınır; veritabanında olmayan kulüpler logo/renk ile eklenir. */
+  (function applyTurkey2627(DB) {
+    const TR = DB && DB.TR;
+    if (!TR || TR._v2627) return;
+    const byId = {};
+    for (const t of TR.tiers) for (const raw of t.clubs) byId[raw[0]] = raw.slice();
+    const STYLES = ['stripes', 'halves', 'shield', 'chevron', 'sash', 'cross'];
+    const PALETTE = [['#b91c1c', '#f8fafc'], ['#1d4ed8', '#f8fafc'], ['#15803d', '#f8fafc'], ['#7f1d1d', '#facc15'], ['#0f172a', '#f8fafc'], ['#ea580c', '#18181b'], ['#6d28d9', '#f8fafc'], ['#0e7490', '#f8fafc'], ['#a16207', '#18181b'], ['#be123c', '#1e3a8a']];
+    const hash = str => { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+    const shortOf = name => {
+      const words = name.replace(/^\d+\s*/, '').replace(/\b(FK|SK|FSK|SF|SY|Bld\.?|Belediyespor|Belediyesi|Spor Kulübü)\b/g, '').trim().split(/\s+/).filter(Boolean);
+      const base = (words[0] || name).toLocaleUpperCase('tr-TR').replace(/[^A-ZÇĞİÖŞÜ]/g, '');
+      return (words.length > 1 && base.length < 3 ? base + words[1][0].toLocaleUpperCase('tr-TR') : base).slice(0, 3) || 'FK';
+    };
+    const fileOf = name => 'j:turkey/' + name.replace(/\s+/g, '_') + '.svg';
+    // existing id, or [name, strength, finance] for a club not in the database
+    const club = (ref, str, rename) => {
+      if (typeof ref === 'string' && byId[ref]) {
+        const raw = byId[ref].slice();
+        if (str) raw[6] = str;
+        if (rename) raw[1] = rename;
+        return raw;
+      }
+      const [name, s, fin] = ref;
+      const h = hash(name);
+      const [c1, c2] = PALETTE[h % PALETTE.length];
+      return ['tr_n' + h.toString(36), name, shortOf(name), c1, c2, STYLES[h % STYLES.length], s, fin || 1, fileOf(name), '', '', []];
+    };
+    const ids = arr => arr.map(r => r[0]);
+
+    const T1 = [club('tr_141'), club('tr_36'), club('tr_114'), club('tr_449'), club('tr_6890'), club('tr_152'), club('tr_126'), club('tr_1467'),
+      club('tr_11282'), club('tr_820'), club('tr_120'), club('tr_2832'), club('tr_7160'), club('tr_10484'), club('tr_2293'),
+      club('tr_12382', 66, 'Amedspor'), club('tr_39722', 66, 'Erzurumspor FK'), club('tr_37951', 66, 'Çorum FK')];
+    const T2 = [club('tr_589', 67), club('tr_3205', 65), club('tr_6646', 65), club('tr_44006'), club('tr_2381'), club('tr_924'), club('tr_48913'),
+      club('tr_20760'), club('tr_74664'), club('tr_24245'), club('tr_3173'), club('tr_518'), club('tr_3209'), club('tr_45269'), club('tr_3207'),
+      club('tr_20', 63), club('tr_3211', 62), club(['Mardin 1969 Spor', 62, 2]), club(['Muğlaspor', 61, 2]), club(['Ankara Keçiörengücü', 63, 2])];
+    const BEYAZ = [club('tr_j3_3', 59, '68 Aksaray Belediyespor'), club('tr_j4_1', 58), club('tr_j5_1', 58), club('tr_2944', 59, 'Ankaraspor'), club('tr_j5_6', 58),
+      club(['Çorluspor 1947', 58]), club('tr_2292'), club(['Kastamonuspor', 59]), club(['Güzide Gebzespor', 58]), club('tr_7775', 60), club(['Isparta 32 Spor', 58]),
+      club(['İnegöl Kafkasspor', 58]), club('tr_6630'), club('tr_20664'), club(['Erbaaspor', 58]), club(['Muşspor', 59]), club(['Sebat Gençlikspor', 58]), club(['Somaspor', 58])];
+    const KIRMIZI = [club('tr_j3_0'), club('tr_j3_1'), club('tr_j3_2'), club('tr_j4_0', 58), club('tr_j5_2', 58), club('tr_j5_10', 58), club(['Erzincanspor', 58]),
+      club('tr_7088'), club(['Sultan Su İnegölspor', 58]), club(['İskenderunspor', 58]), club(['Kahramanmaraş İstiklalspor', 58]), club(['Karacabey Belediyespor', 58]),
+      club('tr_27603'), club(['Kütahyaspor', 58]), club('tr_868'), club('tr_2463', 60), club('tr_50845', 59, 'Serikspor')];
+    const G1 = [club(['Amasyaspor FK', 55]), club('tr_39805', 56), club(['Büyükçekmece Gücü', 54]), club('tr_20333', 55), club(['Fatsa Belediyespor', 55]), club(['Galata SK', 54]),
+      club(['Gölcükspor', 54]), club(['İnkılap FSK', 54]), club(['Karabük İdman Yurdu', 55]), club(['Karadeniz Ereğli Belediyespor', 54]), club(['Kartalspor', 55]),
+      club(['Küçükçekmece Sinopspor', 54]), club(['Orduspor 1967', 55]), club(['Pazarspor', 55]), club(['Silivrispor', 54]), club(['Tokat Belediyespor', 55]),
+      club(['Yalova FK 77', 54]), club(['Zonguldakspor', 55])];
+    const G2 = [club(['1922 Akşehirspor', 54]), club(['Alanya 1221 FSK', 54]), club('tr_2375', 56), club(['Ayvalıkgücü Belediyespor', 54]), club('tr_20698', 55),
+      club(['Bigaspor', 54]), club(['Bucaspor 1928', 56]), club(['Bursa Yıldırımspor', 54]), club(['Denizli İdman Yurdu', 55]), club(['Eskişehir Anadolu SF', 54]),
+      club(['Eskişehirspor', 57, 2]), club(['Etimesgutspor', 54]), club(['Gaziemir GOG', 54]), club(['Gemlik Sümerbeyspor', 54]), club(['Karşıyaka', 57, 2]),
+      club(['Kepezspor', 55]), club(['Söke 1970', 54]), club(['Uşakspor', 55])];
+    const G3 = [club(['1964 Silifkespor', 54]), club(['Adana Adaletgücü', 54]), club('tr_j4_2', 56), club(['Ağrı 1970 SK', 54]), club(['Bitlis 1916 FSK', 54]),
+      club(['Diyarbekirspor', 55]), club(['Erciyes 38 FSK', 55]), club(['Karaköprü Belediyespor', 54]), club(['Karaman FK', 55]), club(['Kırıkkale FK', 54]),
+      club(['Kırşehir FSK', 54]), club(['Malatya Yeşilyurtspor', 54]), club(['Mazıdağı Fosfatspor', 54]), club(['Niğde Belediyespor', 54]), club(['Osmaniyespor FK', 55]),
+      club('tr_19789', 55), club(['Yeni Mersin İdmanyurdu', 56]), club(['Yozgat Bozokspor', 54])];
+    const B1 = [club('tr_11688', 53), club('tr_20684', 52), club('tr_j5_5'), club('tr_j5_9'), club(['Ofspor', 52]), club(['Çorum Belediyespor', 51]),
+      club(['Sivas Dört Eylül', 51]), club(['Bayburt Özel İdare', 51]), club(['Zonguldak Kömürspor', 52]), club(['Siirtspor', 51]), club('tr_j5_0'), club(['Mardinspor', 51])];
+    const B2 = [club('tr_19771', 52), club('tr_1508', 52), club('tr_j5_7'), club('tr_49078', 52), club(['Nazilli Belediyespor', 52]), club(['Turgutluspor', 51]),
+      club(['Kuşadasıspor', 51]), club(['Ödemişspor', 51]), club(['Bergama Belediyespor', 51]), club(['Manavgatspor', 51]), club(['Tarsus İdman Yurdu', 52]), club(['Kilis Belediyespor', 51])];
+    const B3 = [club('tr_14933', 52), club('tr_12380', 52), club('tr_j5_8'), club('tr_j5_11'), club(['Bayrampaşaspor', 52]), club(['Tuzlaspor', 52]),
+      club(['Edirnespor', 51]), club(['Tekirdağspor', 51]), club(['Dardanelspor', 51]), club(['Nevşehir Belediyespor', 51]), club(['Düzce Cam Düzcespor', 51]), club('tr_12452', 52, 'Kahramanmaraşspor')];
+    const fixLogo = r => { if (r[0] === 'tr_12380') r[8] = fileOf('Darıca Gençlerbirliği'); return r; };
+    [...B3].forEach(fixLogo);
+
+    const t0 = TR.tiers[0];
+    TR.tiers = [
+      { tier: 1, name: 'Süper Lig', promote: 0, playout: 0, relegate: 3, ucl: t0.ucl, uel: t0.uel, uecl: t0.uecl, clubs: T1 },
+      { tier: 2, name: 'TFF 1. Lig', promote: 2, playout: 0, relegate: 3, ucl: 0, uel: 0, uecl: 0, playoff: { from: 3, to: 6, spots: 1 }, clubs: T2 },
+      { tier: 3, name: 'TFF 2. Lig', promote: 1, playout: 0, relegate: 3, ucl: 0, uel: 0, uecl: 0, playoff: { from: 2, to: 5, spots: 1 }, clubs: [...BEYAZ, ...KIRMIZI],
+        groups: [{ name: 'Beyaz Grup', clubs: ids(BEYAZ) }, { name: 'Kırmızı Grup', clubs: ids(KIRMIZI) }] },
+      { tier: 4, name: 'TFF 3. Lig', promote: 1, playout: 0, relegate: 2, ucl: 0, uel: 0, uecl: 0, playoff: { from: 2, to: 5, spots: 3 }, clubs: [...G1, ...G2, ...G3],
+        groups: [{ name: '1. Grup', clubs: ids(G1) }, { name: '2. Grup', clubs: ids(G2) }, { name: '3. Grup', clubs: ids(G3) }] },
+      { tier: 5, name: 'Bölgesel Amatör Lig', promote: 2, playout: 0, relegate: 0, ucl: 0, uel: 0, uecl: 0, clubs: [...B1, ...B2, ...B3],
+        groups: [{ name: '1. Grup', clubs: ids(B1) }, { name: '2. Grup', clubs: ids(B2) }, { name: '3. Grup', clubs: ids(B3) }] }
+    ];
+    const NAMES = { tr_36: 'Fenerbahçe', tr_114: 'Beşiktaş', tr_6890: 'Başakşehir FK', tr_126: 'Çaykur Rizespor', tr_820: 'Gençlerbirliği',
+      tr_10484: 'Kasımpaşa', tr_924: 'İstanbulspor', tr_20760: 'Bandırmaspor', tr_74664: 'Iğdır FK', tr_518: 'Sarıyer', tr_3173: 'Vanspor FK',
+      tr_2292: 'Elazığspor', tr_6630: 'Şanlıurfaspor', tr_27603: 'Kırklarelispor', tr_14933: 'Beykoz İshaklıspor', tr_20698: 'Balıkesirspor',
+      tr_12380: 'Darıca Gençlerbirliği', tr_39805: 'Beykoz Anadoluspor', tr_2375: 'Altay', tr_12374: 'Altınordu', tr_1508: '7 Eylül Turgutlu 1984',
+      tr_3211: 'Batman Petrolspor', tr_20664: 'Menemen FK', tr_j5_9: 'Bartınspor', tr_7088: 'Fethiyespor', tr_j5_6: 'Arnavutköy Belediyespor' };
+    for (const t of TR.tiers) for (const r of t.clubs) if (NAMES[r[0]]) r[1] = NAMES[r[0]];
+    for (const r of Object.values(byId)) if (NAMES[r[0]]) r[1] = NAMES[r[0]];
+    // Clubs no longer in any league stay in the catalog so older saves still show their names
+    const used = new Set(TR.tiers.flatMap(t => t.clubs.map(r => r[0])));
+    TR.retiredClubs = Object.keys(byId).filter(id => !used.has(id)).map(id => byId[id]);
+    TR._v2627 = true;
+  })(global.KariyerWorldDB);
+
   // Logo URL resolver: fast jsDelivr global CDN -> GitHub Raw / Transfermarkt PNG -> SVG shield
   function resolveClubLogoUrls(logoCode, tmId) {
     const urls = [];
