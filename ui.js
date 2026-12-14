@@ -136,6 +136,7 @@
 
   function closeModal() {
     stopLive();
+    flushPendingRefresh();
     document.getElementById('modal-box').classList.remove('modal-wide', 'modal-live');
     document.getElementById('modal-backdrop').classList.add('hidden');
   }
@@ -778,9 +779,12 @@
     root.querySelector('#btn-play-week')?.addEventListener('click', () => {
       const before = inboxIds();
       const res = E.advanceWeek(STATE);
-      renderAll();
-      announceNewTalks(before);
-      if (res?.match && STATE.lastMatch?.detail && STATE.liveMatch !== false) openLiveMatch(STATE.lastMatch);
+      const refresh = () => { renderAll(); announceNewTalks(before); };
+      if (res?.match && STATE.lastMatch?.detail && STATE.liveMatch !== false) {
+        // Arka plan (puan tablosu, haberler, üst bant) maç bitene kadar eski haliyle kalır: spoiler yok.
+        PENDING_REFRESH = refresh;
+        openLiveMatch(STATE.lastMatch);
+      } else refresh();
     });
     root.querySelector('#btn-toggle-live')?.addEventListener('click', () => {
       STATE.liveMatch = STATE.liveMatch === false;
@@ -895,6 +899,14 @@
   function stopLive() {
     if (LIVE?.timer) clearInterval(LIVE.timer);
     LIVE = null;
+  }
+
+  // Canlı maç sürerken ertelenen arka plan güncellemesi (maç sonu düdüğünde ya da pencere kapanınca çalışır)
+  let PENDING_REFRESH = null;
+  function flushPendingRefresh() {
+    const f = PENDING_REFRESH;
+    PENDING_REFRESH = null;
+    if (f) f();
   }
 
   function evPlayerHtml(name, isUser) {
@@ -1120,6 +1132,7 @@
         const motm = d.motm ? ` · Maçın Adamı: ${d.motm.isUser ? `<strong class="ev-me">${escapeHtml(d.motm.name)}</strong>` : escapeHtml(d.motm.name)} (${d.motm.rating})` : '';
         pushFeed(`<div class="lv-ev lv-ev-ht"><span class="lv-ev-min">MS</span><span class="lv-ev-ic"></span><span class="lv-ev-tx"><strong>MAÇ SONU: ${lm.hg} – ${lm.ag}</strong>${motm}</span></div>`);
         updateFooter();
+        flushPendingRefresh();
         return;
       }
       renderFrame();
@@ -1638,12 +1651,14 @@
     tSel.innerHTML = tiers.map(t => `<option value="${t.tier}" ${t.tier === VIEW_TIER ? 'selected' : ''}>T${t.tier} · ${escapeHtml(t.name)}</option>`).join('');
 
     document.querySelectorAll('#league-subtabs .subtab').forEach(b => b.classList.toggle('active', b.dataset.sub === LEAGUE_SUBTAB));
-    document.getElementById('league-selectors').classList.toggle('hidden', LEAGUE_SUBTAB === 'europe' || LEAGUE_SUBTAB === 'intl');
+    document.getElementById('league-selectors').classList.toggle('hidden', LEAGUE_SUBTAB === 'europe' || LEAGUE_SUBTAB === 'intl' || LEAGUE_SUBTAB === 'awards');
     tSel.classList.toggle('hidden', LEAGUE_SUBTAB === 'cup');
 
     const root = document.getElementById('leagues-content');
     if (LEAGUE_SUBTAB === 'standings') {
       root.innerHTML = renderStandingsView(VIEW_COUNTRY, VIEW_TIER);
+    } else if (LEAGUE_SUBTAB === 'awards') {
+      root.innerHTML = renderAwardsView();
     } else if (LEAGUE_SUBTAB === 'cup') {
       const bracket = STATE.competitions.cups[VIEW_COUNTRY];
       root.innerHTML = bracket
@@ -1662,6 +1677,81 @@
         root.innerHTML = `<div class="panel"><div class="empty-state"><strong style="display:block;color:var(--text-primary);margin-bottom:6px;">Sıradaki Büyük Turnuva: ${nextEven} Yazı (${userNat.flag} ${userNat.name})</strong>Milli takım turnuvaları (Dünya Kupası, EURO, Copa América, AFCON, Asya Kupası) 2 yılda bir Haziran ayında oynanır.</div></div>`;
       }
     }
+  }
+
+
+  /* -------------------- KRALLIKLAR & SEZON ÖDÜLLERİ -------------------- */
+  const TOTS_POS_LABEL = { GK: 'KL', FB: 'BEK', CB: 'STP', MID: 'OS', W: 'KNT', ST: 'SF' };
+  function totsPitch(xi, showStat = 'avg') {
+    if (!xi || !xi.length) return '<div class="empty-state">Henüz yeterli maç oynanmadı.</div>';
+    const by = pos => xi.filter(x => x.slot === pos);
+    const fb = by('FB'), cb = by('CB'), w = by('W');
+    const rows = [
+      [w[0], ...by('ST'), w[1]],
+      by('MID'),
+      [fb[0], ...cb, fb[1]],
+      by('GK')
+    ];
+    const card = x => x ? `
+      <div class="tots-pl ${x.isUser ? 'is-me' : ''}">
+        <span class="tots-pos">${TOTS_POS_LABEL[x.slot] || x.slot}</span>
+        <span class="tots-name">${escapeHtml(x.name)}</span>
+        <span class="tots-club">${escapeHtml(x.club)}</span>
+        <span class="tots-stat">${x.avg != null ? Number(x.avg).toFixed(2) : '—'}${x.goals ? ` · ${x.goals}G` : ''}${x.assists ? ` · ${x.assists}A` : ''}</span>
+      </div>` : '';
+    return `<div class="tots-pitch">${rows.map(r => `<div class="tots-row">${r.filter(Boolean).map(card).join('')}</div>`).join('')}</div>`;
+  }
+  function leaderTable(title, list, valFn, valHead, emptyText) {
+    return `
+      <div class="leader-block">
+        <div class="leader-head"><span>${title}</span><span>${valHead}</span></div>
+        ${list.length ? `<ol class="leader-list">${list.map((x, i) => `
+          <li class="${x.isUser ? 'is-me' : ''} ${i === 0 ? 'is-lead' : ''}">
+            <span class="ll-rank">${i + 1}</span>
+            <span class="ll-name">${escapeHtml(x.name)}${x.isUser ? ' <span class="badge badge-role">SEN</span>' : ''}<small>${escapeHtml(x.club)} · ${x.apps} maç</small></span>
+            <span class="ll-val">${valFn(x)}</span>
+          </li>`).join('')}</ol>` : `<div class="empty-state">${emptyText}</div>`}
+      </div>`;
+  }
+  function awardLine(label, x, val) {
+    return `<div class="award-line ${x?.isUser ? 'is-me' : ''}"><span class="aw-k">${label}</span><span class="aw-v">${x ? `<strong>${escapeHtml(x.name)}</strong> <small>${escapeHtml(x.club)}</small>` : '—'}</span><span class="aw-n">${x ? val(x) : ''}</span></div>`;
+  }
+  function renderAwardsView() {
+    const L = E.getLeagueLeaders ? E.getLeagueLeaders(STATE, 10) : null;
+    const hist = STATE.seasonAwardsHistory || [];
+    const live = L ? `
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Krallık Yarışı · ${escapeHtml(L.league)}</h2>
+          <span class="panel-meta">${E.getSeasonLabel(STATE)} · ${L.played}. maç haftası</span>
+        </div>
+        <div class="leader-grid">
+          ${leaderTable('Gol Krallığı', L.byGoals, x => x.goals, 'Gol', 'Henüz gol atılmadı.')}
+          ${leaderTable('Asist Krallığı', L.byAssists, x => x.assists, 'Asist', 'Henüz asist yapılmadı.')}
+          ${leaderTable('Ortalama Puan', L.byRating, x => x.avg.toFixed(2), 'Ort.', 'Sıralamaya girmek için en az birkaç maç gerekiyor.')}
+          ${leaderTable('Gol Yemeden (Kaleci)', L.byClean, x => x.cleanSheets, 'Maç', 'Henüz veri yok.')}
+        </div>
+        <p class="rules-line">Ortalama puan ve Sezonun 11'i için en az ${L.minApps} maça çıkmış olmak gerekir. Ödüller sezon sonunda (Haziran) verilir.</p>
+      </div>
+      <div class="panel">
+        <div class="panel-header"><h2>Sezonun 11'i · Şu Anki Durum</h2><span class="panel-meta">4-3-3 · ortalama puana göre</span></div>
+        ${totsPitch(L.xi)}
+      </div>` : `
+      <div class="panel"><div class="empty-state">Bu sezon ligde henüz maç oynanmadı. Krallık yarışı ilk lig maçıyla başlar.</div></div>`;
+    const past = hist.length ? hist.map((a, i) => `
+      <div class="panel award-season">
+        <div class="panel-header"><h2>${escapeHtml(a.season)} Sezon Ödülleri</h2><span class="panel-meta">${escapeHtml(a.league)}</span></div>
+        <div class="award-season-body">
+          <div class="award-lines">
+            ${awardLine('Gol Kralı', a.topScorer, x => `${x.goals} gol`)}
+            ${awardLine('Asist Kralı', a.topAssist, x => `${x.assists} asist`)}
+            ${awardLine('Sezonun Oyuncusu', a.playerOfSeason, x => `ort. ${Number(x.avg).toFixed(2)}`)}
+            ${awardLine('Altın Eldiven', a.goldenGlove, x => `${x.cs} maç`)}
+          </div>
+          ${i === 0 ? totsPitch(a.xi) : `<details class="tots-more"><summary>Sezonun 11'ini göster</summary>${totsPitch(a.xi)}</details>`}
+        </div>
+      </div>`).join('') : '';
+    return `<div class="section-stack">${live}${past}</div>`;
   }
 
   function renderStandingsView(countryCode, tier) {

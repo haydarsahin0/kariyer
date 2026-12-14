@@ -1085,6 +1085,7 @@
           const lRound = leagueRoundForSlot(state, grp.clubIds.length, cal.matchRound);
           if (lRound === null) return;
           const pairs = getLeagueRoundPairs(grp.clubIds, lRound);
+          const inUserGroup = grp.clubIds.includes(state.clubId);
           for (const [hId, aId] of pairs) {
             const isUser = hId === state.clubId || aId === state.clubId;
             const res = playSingleLeagueMatch(
@@ -1094,6 +1095,8 @@
             );
             if (isUser) {
               userMatchResult = { ...res, compName: `${groupLabel(league, gi)} · ${lRound + 1}. Hafta`, type: 'league' };
+            } else if (inUserGroup) {
+              recordLeagueMatchStats(state, res, buildMatchDetail(state, res, null));
             }
           }
           });
@@ -1131,6 +1134,7 @@
     if (userMatchResult) {
       if (state.mode === 'player') processPlayerMatchWeek(state, userMatchResult, club, tactic, state._preRole);
       else processManagerMatchWeek(state, userMatchResult, club, tactic);
+      if (userMatchResult.type === 'league' && state.lastMatch?.detail) recordLeagueMatchStats(state, state.lastMatch, state.lastMatch.detail);
     } else {
       // Non-match week (Pre-season / Winter break / Bye): recover stamina & injury
       if (state.mode === 'player') {
@@ -1826,6 +1830,101 @@
     if (p.seasonStats.log.length > 60) p.seasonStats.log.shift();
   }
 
+
+  /* ==========================================================================
+     LEAGUE PLAYER STATS & SEASON AWARDS — every player in the user's league
+     (group) collects goals, assists, ratings & clean sheets from real match
+     sheets; at season end: Top Scorer, Top Assists, Player of the Season,
+     Golden Glove and the Team of the Season.
+     ========================================================================== */
+  function leagueStatsKeyFor(state, clubId) {
+    const dyn = state.world.clubs[clubId];
+    if (!dyn) return null;
+    return `${getClubMeta(clubId).country}_${dyn.t}_${dyn.g || 0}_${state.season}`;
+  }
+  function ensureLeagueStats(state) {
+    const key = leagueStatsKeyFor(state, state.clubId);
+    if (!key) return null;
+    if (!state.leagueStats || state.leagueStats.key !== key) {
+      const club = getCurrentClub(state);
+      const league = state.world.leagues[club.country]?.[club.tier];
+      state.leagueStats = { key, season: state.season, league: league ? groupLabel(league, club.group) : club.leagueName, players: {} };
+    }
+    return state.leagueStats;
+  }
+  const AWARD_POS = { GK: 'GK', CB: 'CB', FB: 'FB', CDM: 'MID', CM: 'MID', CAM: 'MID', W: 'W', ST: 'ST' };
+  function recordLeagueMatchStats(state, res, detail) {
+    if (!detail?.teams) return;
+    const LS = ensureLeagueStats(state);
+    if (!LS) return;
+    for (const side of ['home', 'away']) {
+      const clubId = side === 'home' ? res.homeId : res.awayId;
+      const conceded = side === 'home' ? res.ag : res.hg;
+      for (const pl of detail.teams[side] || []) {
+        if (pl.on === null || pl.on === undefined) continue;
+        const id = pl.isUser ? '__me' : `${clubId}|${pl.name}`;
+        const e = LS.players[id] || (LS.players[id] = { n: pl.name, c: clubId, p: pl.pos, u: pl.isUser ? 1 : 0, ap: 0, st: 0, mi: 0, g: 0, a: 0, rs: 0, rc: 0, cs: 0, pc: {} });
+        e.c = clubId;
+        e.ap++;
+        if (pl.starter) e.st++;
+        const mins = Math.max(0, (pl.off ?? 90) - pl.on);
+        e.mi += mins;
+        e.g += pl.g || 0;
+        e.a += pl.a || 0;
+        if (pl.rating !== null && pl.rating !== undefined) { e.rs += pl.rating; e.rc++; }
+        if (conceded === 0 && pl.starter && mins >= 60 && ['GK', 'CB', 'FB'].includes(pl.pos)) e.cs++;
+        const ap = AWARD_POS[pl.pos] || 'MID';
+        e.pc[ap] = (e.pc[ap] || 0) + 1;
+      }
+    }
+  }
+  function lsMainPos(e) {
+    let best = 'MID', n = -1;
+    for (const [k, v] of Object.entries(e.pc || {})) if (v > n) { best = k; n = v; }
+    return best;
+  }
+  function getLeagueLeaders(state, limit = 10) {
+    const LS = state.leagueStats;
+    if (!LS || LS.key !== leagueStatsKeyFor(state, state.clubId)) return null;
+    const groupSize = getClubGroupIds(state, state.clubId).length || 18;
+    const all = Object.values(LS.players).map(e => ({
+      name: e.n, clubId: e.c, club: getClubMeta(e.c).name, pos: lsMainPos(e), isUser: !!e.u,
+      apps: e.ap, starts: e.st, minutes: e.mi, goals: e.g, assists: e.a, cleanSheets: e.cs,
+      avg: e.rc ? Number((e.rs / e.rc).toFixed(2)) : null
+    }));
+    const played = Math.max(1, state.world.clubs[state.clubId]?.tb?.[0] || 0);
+    const minApps = Math.max(3, Math.round(played * 0.45));
+    const byGoals = all.filter(x => x.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.minutes - b.minutes).slice(0, limit);
+    const byAssists = all.filter(x => x.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals || a.minutes - b.minutes).slice(0, limit);
+    const byRating = all.filter(x => x.avg !== null && x.apps >= minApps).sort((a, b) => b.avg - a.avg || b.apps - a.apps).slice(0, limit);
+    const byClean = all.filter(x => x.pos === 'GK' && x.apps >= minApps).sort((a, b) => b.cleanSheets - a.cleanSheets || (b.avg || 0) - (a.avg || 0)).slice(0, 5);
+    // Team of the Season — 4-3-3 from the best average ratings per position
+    const need = { GK: 1, FB: 2, CB: 2, MID: 3, W: 2, ST: 1 };
+    const xi = [];
+    const pool = all.filter(x => x.avg !== null && x.apps >= minApps).sort((a, b) => (b.avg + (b.goals + b.assists) * 0.004) - (a.avg + (a.goals + a.assists) * 0.004));
+    for (const [pos, n] of Object.entries(need)) {
+      pool.filter(x => x.pos === pos).slice(0, n).forEach(x => xi.push({ ...x, slot: pos }));
+    }
+    // Player of the Season: rating first, but goals/assists count and keepers need a truly outstanding season
+    const potsScore = x => x.avg + (x.goals + x.assists * 0.7) * 0.022 + Math.min(x.apps, played) * 0.004 - (x.pos === 'GK' ? 0.25 : 0);
+    const pots = all.filter(x => x.avg !== null && x.apps >= minApps).sort((a, b) => potsScore(b) - potsScore(a))[0] || null;
+    return { league: LS.league, season: LS.season, played, minApps, groupSize, byGoals, byAssists, byRating, byClean, xi, pots };
+  }
+  function seasonAwardsFromLeaders(L) {
+    if (!L) return null;
+    const one = x => x ? { name: x.name, club: x.club, clubId: x.clubId, isUser: x.isUser, goals: x.goals, assists: x.assists, avg: x.avg, cs: x.cleanSheets, apps: x.apps, pos: x.pos } : null;
+    return {
+      league: L.league,
+      topScorer: one(L.byGoals[0]),
+      topAssist: one(L.byAssists[0]),
+      playerOfSeason: one(L.pots || L.byRating[0]),
+      goldenGlove: one(L.byClean[0]),
+      xi: L.xi.map(x => ({ ...one(x), slot: x.slot })),
+      scorers: L.byGoals.slice(0, 5).map(one),
+      assisters: L.byAssists.slice(0, 5).map(one)
+    };
+  }
+
   function processPlayerMatchWeek(state, res, club, tactic, preRole = null) {
     const p = state.player;
     ensureSeasonStats(p);
@@ -2294,18 +2393,40 @@
       }
     }
 
+    // Season awards of the user's league (real race between every player of the league / group)
+    const seasonAwards = seasonAwardsFromLeaders(getLeagueLeaders(state, 10));
+    if (seasonAwards && (seasonAwards.topScorer || seasonAwards.xi.length)) {
+      seasonAwards.season = sLabel;
+      if (!state.seasonAwardsHistory) state.seasonAwardsHistory = [];
+      state.seasonAwardsHistory.unshift(seasonAwards);
+      if (state.seasonAwardsHistory.length > 12) state.seasonAwardsHistory.length = 12;
+      const fmt = (x, tail) => x ? `${x.name} (${x.club}${tail ? ', ' + tail(x) : ''})` : '—';
+      const mine = seasonAwards.xi.filter(x => x.clubId === club.id).map(x => x.name);
+      addFeed(state, {
+        title: `${seasonAwards.league} Sezon Ödülleri`,
+        body: `Gol Kralı: ${fmt(seasonAwards.topScorer, x => x.goals + ' gol')}. Asist Kralı: ${fmt(seasonAwards.topAssist, x => x.assists + ' asist')}. Sezonun Oyuncusu: ${fmt(seasonAwards.playerOfSeason, x => 'ort. ' + x.avg)}. Altın Eldiven: ${fmt(seasonAwards.goldenGlove, x => x.cs + ' maç gol yemeden')}.${mine.length ? ` Sezonun 11'inde ${club.name} kulübünden: ${mine.join(', ')}.` : ''}`,
+        tone: 'milestone'
+      });
+    }
+
     if (state.mode === 'player') {
       const st = state.player.seasonStats;
       const avgR = st.ratingCount ? Number((st.ratingSum / st.ratingCount).toFixed(2)) : 6.5;
-      if (st.goals >= 18) {
-        state.awards.push({ name: `${league.name} Gol Kralı (${st.goals} gol)`, season: sLabel, club: club.name });
-        notes.push('Gol Kralı');
-        state.reputation = clamp(state.reputation + 6, 10, 99);
-      }
-      if (avgR >= 7.5 && st.apps >= 16) {
-        state.awards.push({ name: `${league.name} Yılın Oyuncusu`, season: sLabel, club: club.name });
-        notes.push('Yılın Oyuncusu');
-        state.reputation = clamp(state.reputation + 7, 10, 99);
+      const lgName = seasonAwards?.league || league.name;
+      const give = (name, note, rep) => {
+        state.awards.push({ name, season: sLabel, club: club.name });
+        notes.push(note);
+        state.reputation = clamp(state.reputation + rep, 10, 99);
+      };
+      if (seasonAwards) {
+        if (seasonAwards.topScorer?.isUser) give(`${lgName} Gol Kralı (${seasonAwards.topScorer.goals} gol)`, 'Gol Kralı', 6);
+        if (seasonAwards.topAssist?.isUser) give(`${lgName} Asist Kralı (${seasonAwards.topAssist.assists} asist)`, 'Asist Kralı', 4);
+        if (seasonAwards.playerOfSeason?.isUser) give(`${lgName} Sezonun Oyuncusu`, 'Sezonun Oyuncusu', 7);
+        if (seasonAwards.goldenGlove?.isUser) give(`${lgName} Altın Eldiven (${seasonAwards.goldenGlove.cs} maç gol yemeden)`, 'Altın Eldiven', 4);
+        if (seasonAwards.xi.some(x => x.isUser)) give(`${lgName} Sezonun 11'i`, "Sezonun 11'i", 4);
+      } else {
+        if (st.goals >= 18) give(`${league.name} Gol Kralı (${st.goals} gol)`, 'Gol Kralı', 6);
+        if (avgR >= 7.5 && st.apps >= 16) give(`${league.name} Yılın Oyuncusu`, 'Yılın Oyuncusu', 7);
       }
       state.careerLog.push({
         season: sLabel, mode: 'player', club: club.name, league: league.name,
@@ -3511,7 +3632,7 @@
     getClubMeta, getClub, getCurrentClub, getTactic,
     getWeekCalendar, getDateLabel, getSeasonLabel,
     getNextMatchInfo, getUpcomingFixtures,
-    getSortedTable, getClubLeagueRank, getClubGroupIds, leagueGroups, groupLabel, getUserLeagueRank,
+    getSortedTable, getClubLeagueRank, getClubGroupIds, getLeagueLeaders, leagueGroups, groupLabel, getUserLeagueRank,
     formatEuro, formatEuroFull, randomPersonName,
     generateFMAttrs, calcRoleStars, buildInspectablePlayer, ensurePlayerFM,
     ensureSeasonStats, calcStartChance, getSelectionOutlook, getSeasonSummary,

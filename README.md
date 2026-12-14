@@ -58,6 +58,13 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
 - Yuvarlak köşeli, gölgeli ve emojili kart görünümü kaldırıldı. Yerine maç programı/gazete spor sayfası tarzı bir tasarım geldi: Barlow Condensed başlıklar, koyu üst bant, sarı vurgu, düz çizgili paneller, ikon seti ve sıkı tablolar.
 - **Gündüz** (kağıt) ve **Gece** temaları. Mobil uyumlu.
 
+## V6.1 — Krallıklar, Sezon Ödülleri & Spoiler'sız Canlı Maç
+
+- **Krallık Yarışı (Ligler & Kupalar → Krallıklar & Ödüller):** Ligindeki (gruplu ligde kendi grubundaki) bütün oyuncuların golleri, asistleri, maç puanları ve gol yemeden kapattıkları maçlar tutulur. Diğer maçlar da gerçek maç kâğıdıyla (kadro, gol atan, asist yapan, puan) oynanır. Sezon boyunca Gol Krallığı, Asist Krallığı, Ortalama Puan ve Kaleci (gol yemeden) sıralamaları ile **Sezonun 11'i'nin o anki hali** (4-3-3) görünür.
+- **Sezon Ödülleri:** Her sezon sonunda **Gol Kralı, Asist Kralı, Sezonun Oyuncusu, Altın Eldiven ve Sezonun 11'i** seçilir. Sonuçlar haberlere düşer ve geçmiş sezonların ödülleri saklanır. Sen kazanırsan ödül kupa müzene girer ve itibarın artar. Eski "18 gol = gol kralı" eşiği kaldırıldı, artık gerçek bir yarış var.
+- **Spoiler'sız canlı maç:** "Maça çık" dediğinde puan tablosu, haberler, üst bant ve bildirimler maç bitene kadar eski halinde kalır. Maç sonu düdüğünde (ya da canlı maç penceresini kapattığında) güncellenir.
+- Eski kayıtlarda krallık yarışı güncellemeden sonraki ilk lig maçından itibaren tutulmaya başlar.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti
