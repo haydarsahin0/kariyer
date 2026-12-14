@@ -466,7 +466,7 @@
           <div class="decision-body">
             <h2>${s.mode === 'manager' && s.sacked ? 'Yeni Kulüp Seçmelisin!' : 'Yaz Transfer & Yeni Sezon Hazırlığı'}</h2>
             <p class="decision-text">${escapeHtml(E.getSeasonLabel(s))} sezonunu <strong>${club.leagueName}</strong>'de <strong>${myRank}. sırada</strong> tamamladın. Gelen teklifleri değerlendir, pazarlık yap veya yeni sezona geç.</p>
-            ${intl ? `<div class="offer-note" style="background:var(--info-soft);color:#bae6fd;"><strong>🌍 ${escapeHtml(intl.name)}:</strong> Şampiyon <strong>${escapeHtml(intl.bracket.champion?.name || '—')}</strong> oldu. ${intl.calledUp ? 'Milli formayı giydin!' : 'Turnuva ağacını Dünya Ligleri → Milli Takım sekmesinden incele.'}</div>` : ''}
+            ${intl ? `<div class="offer-note" style="background:var(--info-soft);color:var(--info);"><strong>🌍 ${escapeHtml(intl.name)}:</strong> Şampiyon <strong>${escapeHtml(intl.bracket.champion?.name || '—')}</strong> oldu. ${intl.calledUp ? 'Milli formayı giydin!' : 'Turnuva ağacını Dünya Ligleri → Milli Takım sekmesinden incele.'}</div>` : ''}
             ${activeOffers.length ? `<div class="offers-grid">${activeOffers.map(o => renderOfferCard(o)).join('')}</div>` : ''}
             <div class="sim-action-bar" style="margin-top:16px;">
               <button type="button" class="btn-primary btn-lg" id="btn-play-week">${s.season + 1}/${String(s.season + 2).slice(-2)} Sezonuna Başla →</button>
@@ -487,34 +487,34 @@
       stageHtml = `
         <div class="matchday-stage">
           <div class="matchday-team">
-            ${renderCrestSVG(home, 62)}
+            ${renderCrestSVG(home, 50)}
             <div class="matchday-team-name">${escapeHtml(home.name)}</div>
-            <div class="matchday-team-meta">Ev Sahibi · #${hRank} · Güç ${home.strength || home.baseStrength}</div>
+            <div class="matchday-team-meta">Ev · #${hRank} · Güç ${home.strength || home.baseStrength}</div>
             ${renderFormDots(home.form5)}
           </div>
           <div class="matchday-vs">
             <span class="vs-pill">VS</span>
-            ${next.isDerby ? '<span class="badge badge-manager">KRİTİK MAÇ</span>' : `<span class="tb-muted">${next.isHome ? 'İç Saha' : 'Deplasman'}</span>`}
+            ${next.isDerby ? '<span class="badge badge-manager">KRİTİK</span>' : `<span class="md-venue-tag">${next.isHome ? 'İç Saha' : 'Deplasman'}</span>`}
           </div>
           <div class="matchday-team">
-            ${renderCrestSVG(away, 62)}
+            ${renderCrestSVG(away, 50)}
             <div class="matchday-team-name">${escapeHtml(away.name)}</div>
-            <div class="matchday-team-meta">Deplasman · #${aRank} · Güç ${away.strength || away.baseStrength}</div>
+            <div class="matchday-team-meta">Dep · #${aRank} · Güç ${away.strength || away.baseStrength}</div>
             ${renderFormDots(away.form5)}
           </div>
         </div>`;
     } else {
       stageHtml = `
-        <div style="padding:20px;">
-          <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;">
-            ${renderCrestSVG(club, 52)}
+        <div class="matchday-window-box">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+            ${renderCrestSVG(club, 44)}
             <div>
-              <h2 style="font-size:19px;">${escapeHtml(next?.compName || cal.label)}</h2>
-              <p class="tb-muted">${cal.isTransferWindow ? 'Transfer penceresi açık! Gelen teklifleri değerlendirebilir, antrenman odağını seçip haftayı ilerletebilirsin.' : 'Bu hafta lig maçı yok — takım yenileniyor ve idman yapıyor.'}</p>
+              <h2 style="font-size:16px;">${escapeHtml(next?.compName || cal.label)}</h2>
+              <p class="tb-muted">${cal.isTransferWindow ? 'Transfer penceresi açık! Teklifleri değerlendir veya antrenman odağını seçip haftayı ilerlet.' : 'Bu hafta lig maçı yok — takım yenileniyor ve idman yapıyor.'}</p>
             </div>
           </div>
           ${s.mode === 'player' && s.week <= 2 ? `
-            <div class="tactic-grid" style="padding:8px 0 0;">
+            <div class="tactic-grid" style="padding:6px 0 0;">
               ${D.TRAINING_FOCUSES.map(f => `
                 <button type="button" class="tactic-card ${s.player.trainingFocus === f.id ? 'active' : ''}" data-set-focus="${f.id}">
                   <strong>${escapeHtml(f.name)}</strong>
@@ -525,38 +525,40 @@
         </div>`;
     }
 
-    const playBtnLabel = next && next.opp ? '▶ Maça Çık (1 Hafta İlerle)' : '▶ 1 Hafta İlerle';
+    const playBtnLabel = next && next.opp ? '▶ Maça Çık (1 Hafta)' : '▶ 1 Hafta İlerle';
 
     return `
       <article class="matchday-hero">
         <div class="matchday-top">
           <span class="matchday-comp">${escapeHtml(next?.compName || cal.label)}</span>
-          <span class="pill-subtle">Hafta ${s.week} / ${E.MAX_WEEK} · ${escapeHtml(cal.month)}</span>
+          <span class="pill-subtle pill-on-dark">Hafta ${s.week} / ${E.MAX_WEEK} · ${escapeHtml(cal.month)}</span>
         </div>
         ${stageHtml}
         <div class="matchday-controls">
           ${isInjured ? `<div class="injury-banner">🏥 <strong>Sakatlık:</strong> ${escapeHtml(s.player.injuryName)} — Sahalara dönmene <strong>${s.player.injuryWeeksLeft} hafta</strong> kaldı. Bu hafta tribündesin.</div>` : ''}
-          ${next && next.opp ? `
-            <div class="approach-row">
-              <span class="tb-muted"><strong>Maç Yaklaşımı:</strong></span>
-              <div class="approach-pills">
-                <button type="button" class="approach-btn ${s.matchApproach === 'attack' ? 'active' : ''}" data-approach="attack">🔥 Hücum &amp; Pres</button>
-                <button type="button" class="approach-btn ${s.matchApproach === 'balanced' ? 'active' : ''}" data-approach="balanced">⚖️ Dengeli</button>
-                <button type="button" class="approach-btn ${s.matchApproach === 'control' ? 'active' : ''}" data-approach="control">🛡️ Kontrollü / Enerji Koru</button>
-              </div>
-            </div>` : ''}
-          ${s.mode === 'player' ? `
-            <div class="approach-row">
-              <span class="tb-muted"><strong>İdman Yoğunluğu:</strong></span>
-              <div class="approach-pills">
-                ${D.TRAINING_INTENSITIES.map(ti => `<button type="button" class="approach-btn ${(s.player.trainingIntensity || 'normal') === ti.id ? 'active' : ''}" data-intensity="${ti.id}" title="${escapeHtml(ti.desc)}">${escapeHtml(ti.name)}</button>`).join('')}
-              </div>
-            </div>` : ''}
+          <div class="controls-inline-wrap">
+            ${next && next.opp ? `
+              <div class="approach-row">
+                <span class="ctrl-lbl">Yaklaşım</span>
+                <div class="approach-pills">
+                  <button type="button" class="approach-btn ${s.matchApproach === 'attack' ? 'active' : ''}" data-approach="attack">🔥 Hücum</button>
+                  <button type="button" class="approach-btn ${s.matchApproach === 'balanced' ? 'active' : ''}" data-approach="balanced">⚖️ Dengeli</button>
+                  <button type="button" class="approach-btn ${s.matchApproach === 'control' ? 'active' : ''}" data-approach="control">🛡️ Kontrollü</button>
+                </div>
+              </div>` : ''}
+            ${s.mode === 'player' ? `
+              <div class="approach-row">
+                <span class="ctrl-lbl">İdman</span>
+                <div class="approach-pills">
+                  ${D.TRAINING_INTENSITIES.map(ti => `<button type="button" class="approach-btn ${(s.player.trainingIntensity || 'normal') === ti.id ? 'active' : ''}" data-intensity="${ti.id}" title="${escapeHtml(ti.desc)}">${escapeHtml(ti.name.replace(' İdman', '').replace(' Tempo', ''))}</button>`).join('')}
+                </div>
+              </div>` : ''}
+          </div>
           <div class="sim-action-bar">
-            <button type="button" class="btn-primary btn-lg" id="btn-play-week">${playBtnLabel}</button>
-            <button type="button" class="btn-secondary" id="btn-sim-4w">⏭ 4 Hafta Hızlı Geç</button>
-            <button type="button" class="btn-ghost" id="btn-sim-window">⏩ Transfer / Sezon Sonuna Atla</button>
-            ${s.mode === 'player' ? `<button type="button" class="btn-ghost" data-jump-tab="profile">📊 FM Oyuncu Kartım</button>` : ''}
+            <button type="button" class="btn-primary" id="btn-play-week">${playBtnLabel}</button>
+            <button type="button" class="btn-secondary btn-sm" id="btn-sim-4w">⏭ 4 Hafta Geç</button>
+            <button type="button" class="btn-ghost btn-sm" id="btn-sim-window">⏩ Döneme Atla</button>
+            ${s.mode === 'player' ? `<button type="button" class="btn-ghost btn-sm" data-jump-tab="profile">📊 FM Kartım</button>` : ''}
           </div>
         </div>
       </article>`;
@@ -617,25 +619,41 @@
 
     const home = E.getClubMeta(lm.homeId);
     const away = E.getClubMeta(lm.awayId);
+    const homeEvents = (lm.events || []).filter(e => e.side === 'home');
+    const awayEvents = (lm.events || []).filter(e => e.side === 'away');
+    const hasGoals = homeEvents.length > 0 || awayEvents.length > 0;
+
+    const renderGoalList = (list, side) => {
+      if (!list.length) return '<div class="sb-goal-empty">—</div>';
+      return list.map(e => {
+        const isMe = String(e.text || '').includes('★');
+        if (side === 'away') {
+          return `<div class="sb-goal-row away ${isMe ? 'is-user' : ''}"><span class="sb-goal-name">${escapeHtml(e.text)}</span><span class="sb-goal-ball">${e.icon}</span><span class="sb-goal-min">${e.min}'</span></div>`;
+        }
+        return `<div class="sb-goal-row home ${isMe ? 'is-user' : ''}"><span class="sb-goal-min">${e.min}'</span><span class="sb-goal-ball">${e.icon}</span><span class="sb-goal-name">${escapeHtml(e.text)}</span></div>`;
+      }).join('');
+    };
 
     box.innerHTML = `
       <div class="scoreboard-card">
-        <div class="panel-header" style="padding:9px 16px;">
-          <h3>Son Maç Skoru · ${escapeHtml(lm.compName)}</h3>
+        <div class="panel-header sb-card-head">
+          <h3>Son Maç · ${escapeHtml(lm.compName)}</h3>
           <span class="panel-meta">Hafta ${lm.week}</span>
         </div>
         <div class="scoreboard-main">
-          <div class="sb-team">${renderCrestSVG(home, 30)}<span>${escapeHtml(home.name)}</span></div>
-          <div class="sb-score">${lm.hg} - ${lm.ag}</div>
-          <div class="sb-team away"><span>${escapeHtml(away.name)}</span>${renderCrestSVG(away, 30)}</div>
+          <div class="sb-team">${renderCrestSVG(home, 28)}<span>${escapeHtml(home.name)}</span></div>
+          <div class="sb-score">${lm.hg} – ${lm.ag}</div>
+          <div class="sb-team away"><span>${escapeHtml(away.name)}</span>${renderCrestSVG(away, 28)}</div>
         </div>
-        ${lm.events?.length ? `
-          <div class="sb-timeline">
-            ${lm.events.map(e => `<span class="sb-ev-chip"><strong>${e.min}'</strong> ${e.icon} ${escapeHtml(e.text)}</span>`).join('')}
-          </div>` : '<div class="sb-timeline">Golsüz ve taktiksel bir 90 dakika.</div>'}
+        ${hasGoals ? `
+          <div class="sb-goals-split">
+            <div class="sb-goals-col home">${renderGoalList(homeEvents, 'home')}</div>
+            <div class="sb-goals-divider" aria-hidden="true"></div>
+            <div class="sb-goals-col away">${renderGoalList(awayEvents, 'away')}</div>
+          </div>` : '<div class="sb-timeline-empty">Golsüz ve taktiksel bir 90 dakika.</div>'}
         <div class="sb-player-bar">
           ${lm.isManager
-            ? `<span><strong>Teknik Direktör Sonucu:</strong> <span class="badge ${lm.resultText === 'GALİBİYET' ? 'badge-role' : lm.resultText === 'MAĞLUBİYET' ? 'badge-danger' : 'badge-neutral'}">${lm.resultText}</span></span><span class="tb-muted">Yönetim Güveni: %${STATE.manager.boardTrust}</span>`
+            ? `<span><strong>TD Sonucu:</strong> <span class="badge ${lm.resultText === 'GALİBİYET' ? 'badge-role' : lm.resultText === 'MAĞLUBİYET' ? 'badge-danger' : 'badge-neutral'}">${lm.resultText}</span></span><span class="tb-muted">Yönetim Güveni: %${STATE.manager.boardTrust}</span>`
             : lm.played
               ? `<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong>Performansın:</strong>
@@ -827,30 +845,32 @@
       const st = p.seasonStats;
       const avgR = st.ratingCount ? (st.ratingSum / st.ratingCount).toFixed(2) : '—';
       document.getElementById('side-status-body').innerHTML = `
-        ${makeBar('Form', p.form)}
-        ${makeBar('Maç Ritmi (Sharpness)', p.sharpness ?? 70)}
-        ${makeBar('Taktik Uyumu', p.tacticalFit ?? 68)}
-        ${makeBar('Hoca Güveni', p.trust)}
-        ${makeBar('Moral', p.morale)}
-        ${makeBar('Yorgunluk (Sakatlık Riski)', p.fatigue, true)}
+        <div class="bar-grid-2">
+          ${makeBar('Form', p.form)}
+          ${makeBar('Maç Ritmi', p.sharpness ?? 70)}
+          ${makeBar('Taktik Uyumu', p.tacticalFit ?? 68)}
+          ${makeBar('Hoca Güveni', p.trust)}
+          ${makeBar('Moral', p.morale)}
+          ${makeBar('Yorgunluk', p.fatigue, true)}
+        </div>
         <div class="side-kv-list">
-          <div class="side-kv"><span>Bu Sezon</span><span>${st.apps}M · ${st.goals}G · ${st.assists}A (Ort ${avgR})</span></div>
+          <div class="side-kv"><span>Sezon</span><span>${st.apps}M · ${st.goals}G · ${st.assists}A (Ort ${avgR})</span></div>
           <div class="side-kv"><span>Disiplin / Medya</span><span>%${p.discipline ?? 74} · %${p.mediaRep ?? 52}</span></div>
-          <div class="side-kv"><span>Piyasa Değeri</span><span>${E.formatEuro(p.value)}</span></div>
-          <div class="side-kv"><span>Kalan Sözleşme</span><span>${p.contractYears} yıl</span></div>
-          <div class="side-kv"><span>Teknik Direktör</span><span>${escapeHtml(club.manager.name)}</span></div>
-          <div class="side-kv"><span>Form (Son 5)</span><span>${renderFormDots(club.form5)}</span></div>
+          <div class="side-kv"><span>Değer / Sözleşme</span><span>${E.formatEuro(p.value)} · ${p.contractYears} yıl</span></div>
+          <div class="side-kv"><span>TD / Son 5</span><span style="display:inline-flex;align-items:center;gap:6px;">${escapeHtml(club.manager.name.split(' ').slice(-1)[0])} ${renderFormDots(club.form5)}</span></div>
         </div>`;
     } else {
       const m = s.manager;
       document.getElementById('side-status-body').innerHTML = `
-        ${makeBar('Yönetim Güveni', m.boardTrust)}
-        ${makeBar('Kadro Morali', m.squadMorale)}
-        ${makeBar('Taraftar Desteği', m.fans)}
+        <div class="bar-grid-2">
+          ${makeBar('Yönetim', m.boardTrust)}
+          ${makeBar('Kadro Morali', m.squadMorale)}
+          ${makeBar('Taraftar', m.fans)}
+        </div>
         <div class="side-kv-list">
           <div class="side-kv"><span>Sezon Karnesi</span><span>${m.seasonRecord.w}G ${m.seasonRecord.d}B ${m.seasonRecord.l}M</span></div>
-          <div class="side-kv"><span>Aktif Taktik</span><span>${escapeHtml(E.getTactic(m.tacticId).name)}</span></div>
-          <div class="side-kv"><span>Transfer Bütçesi</span><span>${E.formatEuro(club.budget)}</span></div>
+          <div class="side-kv"><span>Taktik</span><span>${escapeHtml(E.getTactic(m.tacticId).name)}</span></div>
+          <div class="side-kv"><span>Bütçe</span><span>${E.formatEuro(club.budget)}</span></div>
           <div class="side-kv"><span>Form (Son 5)</span><span>${renderFormDots(club.form5)}</span></div>
         </div>`;
     }
@@ -858,14 +878,14 @@
     // Mini Standings with Real Logos
     const rows = E.getSortedTable(s, club.country, club.tier);
     const myIdx = rows.findIndex(r => r.clubId === club.id);
-    const start = Math.max(0, Math.min(rows.length - 6, myIdx - 2));
-    const slice = rows.slice(start, start + 6);
+    const start = Math.max(0, Math.min(rows.length - 7, myIdx - 3));
+    const slice = rows.slice(start, start + 7);
     document.getElementById('mini-league-title').textContent = club.leagueName;
     document.getElementById('mini-standings').innerHTML = `
       <table class="mini-table">
         ${slice.map((r, i) => `
           <tr class="${r.clubId === club.id ? 'user-row' : ''}">
-            <td style="width:24px;color:var(--text-muted)">${start + i + 1}</td>
+            <td style="width:22px;color:var(--text-muted)">${start + i + 1}</td>
             <td><span style="display:inline-flex;align-items:center;gap:6px;">${renderCrestSVG(r.club, 18)}<span>${escapeHtml(r.club.name)}</span></span></td>
             <td class="num-col">${r.p}O</td>
             <td class="num-col"><strong>${r.pts}</strong></td>
@@ -1063,36 +1083,43 @@
     const dots = Object.entries(D.PITCH_POS_COORDS).map(([code, pt]) => {
       const isMain = code === pos;
       const isSec = code === secondaryPos;
-      const fill = isMain ? '#22c55e' : isSec ? '#a3e635' : 'rgba(148,163,184,0.22)';
-      const stroke = isMain ? '#bbf7d0' : isSec ? '#ecfccb' : 'none';
-      const r = isMain ? 9 : isSec ? 6.5 : 4.2;
+      const fill = isMain ? '#22c55e' : isSec ? '#bef264' : 'rgba(255,255,255,0.22)';
+      const stroke = isMain ? '#ffffff' : isSec ? '#ecfccb' : 'none';
+      const r = isMain ? 9 : isSec ? 6.5 : 4;
       const ys = pt.mirrorY ? [pt.y, pt.mirrorY] : [pt.y];
       return ys.map(y => `
-        ${isMain ? `<circle cx="${pt.x}" cy="${y}" r="13" fill="rgba(34,197,94,0.22)"/>` : ''}
-        <circle cx="${pt.x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isMain ? 2 : 1}"/>
+        ${isMain ? `<circle cx="${pt.x}" cy="${y}" r="13.5" fill="rgba(255,255,255,0.28)"/>` : ''}
+        <circle cx="${pt.x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isMain ? 2.2 : 1.2}"/>
       `).join('');
     }).join('');
 
     return `
-      <svg viewBox="0 0 220 130" width="100%" style="max-width:210px;display:block;margin:0 auto;" aria-hidden="true">
-        <rect x="4" y="4" width="212" height="122" rx="4" fill="#0c1512" stroke="rgba(255,255,255,0.24)" stroke-width="1.4"/>
-        <line x1="110" y1="4" x2="110" y2="126" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
-        <circle cx="110" cy="65" r="18" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
-        <rect x="4" y="32" width="28" height="66" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
-        <rect x="4" y="48" width="10" height="34" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
-        <rect x="188" y="32" width="28" height="66" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
-        <rect x="206" y="48" width="10" height="34" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+      <svg viewBox="0 0 220 130" width="100%" style="max-width:210px;display:block;margin:0 auto;border-radius:6px;overflow:hidden;" aria-hidden="true">
+        <rect x="0" y="0" width="220" height="130" rx="6" fill="#157a42"/>
+        <rect x="22" y="0" width="22" height="130" fill="#1a8a4c"/>
+        <rect x="66" y="0" width="22" height="130" fill="#1a8a4c"/>
+        <rect x="110" y="0" width="22" height="130" fill="#1a8a4c"/>
+        <rect x="154" y="0" width="22" height="130" fill="#1a8a4c"/>
+        <rect x="198" y="0" width="22" height="130" fill="#1a8a4c"/>
+        <rect x="5" y="5" width="210" height="120" rx="3" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/>
+        <line x1="110" y1="5" x2="110" y2="125" stroke="rgba(255,255,255,0.55)" stroke-width="1.2"/>
+        <circle cx="110" cy="65" r="18" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2"/>
+        <circle cx="110" cy="65" r="2" fill="rgba(255,255,255,0.75)"/>
+        <rect x="5" y="32" width="28" height="66" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2"/>
+        <rect x="5" y="48" width="10" height="34" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+        <rect x="187" y="32" width="28" height="66" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.2"/>
+        <rect x="205" y="48" width="10" height="34" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
         ${dots}
       </svg>`;
   }
 
   function renderPlayerAvatarSVG(clubColor = '#10b981') {
     return `
-      <svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
-        <rect width="64" height="64" fill="#0d131b"/>
-        <circle cx="32" cy="23" r="11" fill="#94a3b8"/>
-        <path d="M12 62 C12 45 20 38 32 38 C44 38 52 45 52 62 Z" fill="${clubColor}" opacity="0.92"/>
-        <path d="M25 38 L32 45 L39 38" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.7"/>
+      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+        <rect width="64" height="64" fill="#1e2f47"/>
+        <circle cx="32" cy="23" r="11" fill="#cbd5e1"/>
+        <path d="M12 62 C12 45 20 38 32 38 C44 38 52 45 52 62 Z" fill="${clubColor}" opacity="0.95"/>
+        <path d="M25 38 L32 45 L39 38" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8"/>
       </svg>`;
   }
 
@@ -1749,8 +1776,35 @@
     document.querySelectorAll('[data-switch-slot]').forEach(b => b.addEventListener('click', () => { const l = E.loadSlot(parseInt(b.dataset.switchSlot, 10)); if (l) { closeModal(); startGame(l); showToast(`Slot ${l.slot + 1} yüklendi.`); } }));
   }
 
+  /* -------------------- THEME SWITCHER (STUDIO LIGHT / EVENING SLATE) -------------------- */
+  function applyTheme(theme) {
+    const t = theme === 'slate' ? 'slate' : 'studio';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('kariyer27_theme', t); } catch {}
+    const topBtn = document.getElementById('btn-toggle-theme');
+    const startBtn = document.getElementById('btn-toggle-theme-start');
+    if (topBtn) {
+      topBtn.textContent = t === 'studio' ? '🌙' : '☀️';
+      topBtn.title = t === 'studio' ? 'Akşam Slate Temasına Geç' : 'Açık Stüdyo Temasına Geç';
+    }
+    if (startBtn) {
+      startBtn.textContent = t === 'studio' ? '🌙 Akşam Modu' : '☀️ Açık Stüdyo';
+    }
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme') || 'studio';
+    applyTheme(cur === 'studio' ? 'slate' : 'studio');
+  }
+
   /* -------------------- GLOBAL LISTENERS & BOOTSTRAP -------------------- */
   function initGlobalEvents() {
+    let savedTheme = 'studio';
+    try { savedTheme = localStorage.getItem('kariyer27_theme') || 'studio'; } catch {}
+    applyTheme(savedTheme);
+
+    document.getElementById('btn-toggle-theme')?.addEventListener('click', toggleTheme);
+    document.getElementById('btn-toggle-theme-start')?.addEventListener('click', toggleTheme);
     document.querySelectorAll('.nav-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
     document.querySelectorAll('#league-subtabs .subtab').forEach(b => b.addEventListener('click', () => { LEAGUE_SUBTAB = b.dataset.sub; renderLeaguesTab(); }));
     document.getElementById('sel-view-country').addEventListener('change', (e) => { VIEW_COUNTRY = e.target.value; VIEW_TIER = D.COUNTRIES[VIEW_COUNTRY].tiers[0].tier; renderLeaguesTab(); });

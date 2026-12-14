@@ -1,52 +1,95 @@
 /* ==========================================================================
-   KARİYER 27 — Dark Sports Broadcast & Tactical Simulation Theme
-   Pure Vanilla CSS, zero external dependencies, fully responsive
+   KARİYER 27 — V4 Modern Sports Broadcast Studio Theme (Studio Light + Slate)
+   Pure Vanilla CSS, zero external dependencies, single-screen desktop cockpit
    ========================================================================== */
 
-:root {
-  --bg-base: #0a0e13;
-  --bg-surface: #111720;
-  --bg-elevated: #17202c;
-  --bg-hover: #1d2837;
-  --bg-inset: #0c1118;
+:root,
+:root[data-theme="studio"] {
+  --bg-base: #e9eff6;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f4f7fb;
+  --bg-hover: #eaf0f7;
+  --bg-inset: #f1f5fa;
 
-  --border-subtle: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-subtle: #dde6f0;
+  --border-strong: #c4d2e2;
 
-  --text-primary: #eef2f6;
-  --text-secondary: #9aa7b8;
-  --text-muted: #667589;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
 
-  --accent: #10b981;
-  --accent-strong: #059669;
-  --accent-soft: rgba(16, 185, 129, 0.14);
+  --accent: #059669;
+  --accent-strong: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.12);
 
-  --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.15);
+  --amber: #d97706;
+  --amber-soft: rgba(217, 119, 6, 0.13);
 
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.14);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.10);
 
-  --info: #38bdf8;
-  --info-soft: rgba(56, 189, 248, 0.14);
+  --info: #0284c7;
+  --info-soft: rgba(2, 132, 199, 0.12);
 
-  --zone-champ: #f59e0b;
-  --zone-ucl: #10b981;
-  --zone-uel: #38bdf8;
-  --zone-uecl: #2dd4bf;
-  --zone-playout: #fb923c;
-  --zone-releg: #ef4444;
+  --chrome-grad: linear-gradient(135deg, #1b2c44 0%, #243b5a 100%);
+  --chrome-border: rgba(255, 255, 255, 0.14);
+  --chrome-text: #f8fafc;
+  --chrome-muted: #b6c6db;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --zone-champ: #d97706;
+  --zone-ucl: #059669;
+  --zone-uel: #0284c7;
+  --zone-uecl: #0d9488;
+  --zone-playout: #ea580c;
+  --zone-releg: #dc2626;
+
+  --radius-sm: 7px;
+  --radius-md: 11px;
   --radius-lg: 14px;
 
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.65);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 20px 54px rgba(15, 23, 42, 0.18);
 
   --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+}
+
+:root[data-theme="slate"] {
+  --bg-base: #1b2535;
+  --bg-surface: #233044;
+  --bg-elevated: #2a3951;
+  --bg-hover: #324461;
+  --bg-inset: #1f2a3c;
+
+  --border-subtle: rgba(226, 236, 248, 0.10);
+  --border-strong: rgba(226, 236, 248, 0.18);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #b6c5d9;
+  --text-muted: #889bb5;
+
+  --accent: #10b981;
+  --accent-strong: #059669;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.18);
+
+  --danger: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.18);
+
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.16);
+
+  --chrome-grad: linear-gradient(135deg, #162132 0%, #20314a 100%);
+  --chrome-border: rgba(255, 255, 255, 0.12);
+  --chrome-text: #f8fafc;
+  --chrome-muted: #a9bbd3;
+
+  --shadow-sm: 0 2px 10px rgba(9, 14, 24, 0.25);
+  --shadow-md: 0 10px 28px rgba(9, 14, 24, 0.34);
+  --shadow-lg: 0 20px 56px rgba(9, 14, 24, 0.48);
 }
 
 *, *::before, *::after {
@@ -57,11 +100,13 @@ html, body {
   margin: 0;
   padding: 0;
   background-color: var(--bg-base);
-  background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.08), transparent 70%);
+  background-image:
+    radial-gradient(ellipse 75% 45% at 50% -8%, rgba(5, 150, 105, 0.10), transparent 68%),
+    radial-gradient(ellipse 55% 40% at 92% 10%, rgba(2, 132, 199, 0.08), transparent 65%);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
@@ -2252,5 +2297,538 @@ table.data-table tr.user-row td {
 @media (max-width: 640px) {
   .fm-body { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   V4 — MODERN BROADCAST STUDIO THEME, ZERO-SCROLL COCKPIT & SPLIT SCOREBOARD
+   ========================================================================== */
+
+/* Custom sleek thin scrollbars inside panels */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* Primary buttons & crisp contrast across Light Studio & Evening Slate */
+.btn-primary {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.28);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+  transform: translateY(-1px);
+}
+.btn-amber {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+}
+.btn-amber:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+}
+.btn-danger {
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.30);
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.badge-danger { color: var(--danger); }
+.badge-neutral { background: var(--bg-inset); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+.decision-tag.crisis { color: var(--danger); }
+.decision-text { color: var(--text-primary); }
+.choice-hint.risk-high { color: var(--danger); }
+.offer-warning { color: var(--danger); }
+.offer-note { color: var(--amber); }
+.delta-chip.neg { color: var(--danger); }
+.delta-chip.neu { background: var(--bg-elevated); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+.attr-val.low { color: var(--danger); }
+.injury-banner { color: var(--danger); font-weight: 500; }
+.f-dot.G { background: rgba(5, 150, 105, 0.16); color: #059669; }
+.f-dot.B { background: rgba(217, 119, 6, 0.16); color: #b45309; }
+.f-dot.M { background: rgba(220, 38, 38, 0.14); color: #dc2626; }
+:root[data-theme="slate"] .f-dot.G { color: #34d399; }
+:root[data-theme="slate"] .f-dot.B { color: #fbbf24; }
+:root[data-theme="slate"] .f-dot.M { color: #f87171; }
+
+.rating-elite { background: rgba(5, 150, 105, 0.16); color: #047857; }
+.rating-good  { background: rgba(2, 132, 199, 0.15); color: #0369a1; }
+.rating-mid   { background: rgba(217, 119, 6, 0.16); color: #b45309; }
+.rating-low   { background: rgba(220, 38, 38, 0.15); color: #b91c1c; }
+:root[data-theme="slate"] .rating-elite { color: #34d399; }
+:root[data-theme="slate"] .rating-good  { color: #38bdf8; }
+:root[data-theme="slate"] .rating-mid   { color: #fbbf24; }
+:root[data-theme="slate"] .rating-low   { color: #f87171; }
+
+.data-table tbody tr:hover { background: var(--bg-hover); }
+.player-click-link { border-bottom-color: var(--border-strong); }
+
+/* Start screen polish + theme switch pill */
+.start-shell { padding: 20px 20px 28px; }
+.start-hero { margin-bottom: 18px; }
+.brand-lockup { justify-content: flex-start; }
+.theme-switch-pill { margin-left: auto; border-radius: 99px; padding: 6px 13px; }
+.hero-stat-chip { box-shadow: var(--shadow-sm); }
+
+/* Broadcast Navy-Slate Topbar (High-contrast, refined studio chrome!) */
+.topbar {
+  background: var(--chrome-grad);
+  border-bottom: 1px solid var(--chrome-border);
+  color: var(--chrome-text);
+  padding: 7px 18px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.14);
+}
+.topbar .tb-name,
+.topbar .date-phase,
+.topbar .metric-value { color: var(--chrome-text); }
+.topbar .topbar-club-row,
+.topbar .tb-muted,
+.topbar .sep,
+.topbar .metric-label { color: var(--chrome-muted); }
+.topbar .metric-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  padding: 3px 9px;
+  min-width: 68px;
+}
+.topbar .highlight-metric {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+.topbar .highlight-metric .metric-value { color: #34d399; font-size: 14px; }
+.topbar .badge-role { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.topbar .badge-manager { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+.topbar .btn-icon {
+  width: 32px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--chrome-text);
+}
+.topbar .btn-icon:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Sleek Compact Nav Bar */
+.main-nav {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 18px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+.nav-tab {
+  padding: 9px 14px;
+  font-size: 12.5px;
+}
+.nav-tab.active {
+  color: var(--accent);
+  border-bottom-width: 2.5px;
+}
+
+/* Panels: refined studio cards */
+.panel {
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.panel-header {
+  padding: 9px 14px;
+}
+.panel-header h3 {
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+}
+
+/* Matchday Hero Card — Airy Broadcast Studio */
+.matchday-hero {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  box-shadow: var(--shadow-md);
+}
+.matchday-top {
+  padding: 8px 15px;
+  background: var(--chrome-grad);
+  border-bottom: none;
+}
+.matchday-comp { color: #6ee7b7; font-size: 11px; }
+.pill-on-dark {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f1f5f9;
+}
+.matchday-stage {
+  padding: 12px 16px 10px;
+  gap: 12px;
+  background: radial-gradient(ellipse 70% 100% at 50% 0%, var(--accent-soft), transparent 72%);
+}
+.matchday-team { gap: 4px; }
+.matchday-team-name { font-size: 14.5px; }
+.matchday-team-meta { font-size: 11.5px; }
+.md-venue-tag { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.vs-pill {
+  font-size: 12px;
+  padding: 4px 11px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+.matchday-window-box { padding: 12px 15px; }
+.matchday-controls {
+  padding: 9px 14px 11px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border-subtle);
+  gap: 8px;
+}
+.controls-inline-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.approach-row {
+  gap: 6px;
+  justify-content: flex-start;
+}
+.ctrl-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.approach-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+.sim-action-bar {
+  gap: 7px;
+  padding-top: 2px;
+}
+.sim-action-bar .btn-primary {
+  padding: 7px 15px;
+  font-size: 13px;
+}
+
+/* ==========================================================================
+   SPLIT HOME / AWAY LAST MATCH SCOREBOARD (HOME LEFT · AWAY RIGHT!)
+   ========================================================================== */
+.scoreboard-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  box-shadow: var(--shadow-sm);
+}
+.sb-card-head {
+  padding: 7px 14px !important;
+  background: var(--bg-elevated);
+}
+.scoreboard-main {
+  padding: 10px 16px;
+  background: var(--bg-surface);
+  gap: 10px;
+}
+.sb-team { font-size: 13.5px; gap: 8px; }
+.sb-score {
+  font-size: 21px;
+  padding: 3px 13px;
+  background: var(--chrome-grad);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+}
+.sb-goals-split {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  gap: 0 12px;
+  padding: 8px 16px;
+  background: var(--bg-inset);
+  border-top: 1px solid var(--border-subtle);
+}
+.sb-goals-divider {
+  background: var(--border-subtle);
+  width: 1px;
+  height: 100%;
+}
+.sb-goals-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sb-goals-col.away {
+  align-items: flex-end;
+}
+.sb-goal-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.3;
+  max-width: 100%;
+}
+.sb-goal-row.away {
+  justify-content: flex-end;
+  text-align: right;
+}
+.sb-goal-row.is-user {
+  color: var(--accent);
+  font-weight: 700;
+}
+.sb-goal-min {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+.sb-goal-row.is-user .sb-goal-min { color: var(--accent); }
+.sb-goal-ball { font-size: 11px; flex-shrink: 0; }
+.sb-goal-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-goal-empty {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+.sb-timeline-empty {
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--bg-inset);
+  border-top: 1px solid var(--border-subtle);
+}
+.sb-player-bar {
+  padding: 7px 14px;
+  font-size: 12px;
+  background: var(--accent-soft);
+}
+
+/* Upcoming 5-Week Fixtures — Ultra Crisp & Compact */
+.fixture-strip {
+  padding: 8px 12px;
+  gap: 7px;
+}
+.fixture-tile {
+  padding: 7px 6px;
+  gap: 3px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+
+/* Compact 2-column Status Bars + KV Footer */
+.side-status-body {
+  padding: 10px 12px;
+  gap: 8px;
+}
+.bar-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 10px;
+}
+.bar-row { gap: 3px; }
+.bar-head { font-size: 11px; }
+.progress-track { height: 6px; }
+.side-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+}
+.side-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.side-kv span:first-child { color: var(--text-muted); }
+.side-kv span:last-child { font-weight: 600; text-align: right; }
+
+.mini-table td { padding: 5px 8px; font-size: 12px; }
+
+/* ==========================================================================
+   FM 1-20 PLAYER CARD — CRISP BROADCAST STUDIO SKIN & COMPACT ONE-SCREEN FIT
+   ========================================================================== */
+.fm-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+.fm-header {
+  padding: 11px 16px;
+  background: var(--chrome-grad);
+  border-bottom: none;
+  color: var(--chrome-text);
+}
+.fm-header .fm-name,
+.fm-header .fm-contract-info strong { color: var(--chrome-text); }
+.fm-header .fm-subline,
+.fm-header .fm-contract-info,
+.fm-header .tb-muted { color: var(--chrome-muted); }
+.fm-header .fm-contract { border-color: rgba(255, 255, 255, 0.14); }
+.fm-header .fm-ovr-chip { color: #34d399; font-size: 20px; }
+.fm-header .fm-stars { color: #fbbf24; }
+.fm-header .pill-subtle {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+.fm-header .badge-role { background: rgba(16, 185, 129, 0.24); color: #6ee7b7; }
+.fm-header .badge-info { background: rgba(56, 189, 248, 0.24); color: #7dd3fc; }
+.fm-avatar { width: 56px; height: 56px; border-color: rgba(255, 255, 255, 0.2); }
+
+.fm-body {
+  padding: 12px 16px 14px;
+  gap: 12px;
+}
+.fm-pitch-box {
+  padding: 7px;
+  margin-bottom: 9px;
+}
+.fm-attr-row {
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.fm-attr-lbl { color: var(--text-primary); font-weight: 500; }
+.fm-attr-row.hl-key { background: rgba(5, 150, 105, 0.13); border-left-color: #059669; }
+.fm-attr-row.hl-pref { background: rgba(2, 132, 199, 0.12); border-left-color: #0284c7; }
+.fm-v-elite { color: #059669; }
+.fm-v-good  { color: #b45309; }
+.fm-v-avg   { color: #334155; }
+.fm-v-low   { color: #94a3b8; }
+:root[data-theme="slate"] .fm-v-elite { color: #34d399; }
+:root[data-theme="slate"] .fm-v-good  { color: #fbbf24; }
+:root[data-theme="slate"] .fm-v-avg   { color: #cbd5e1; }
+:root[data-theme="slate"] .fm-v-low   { color: #64748b; }
+
+.fm-role-btn { padding: 5px 8px; }
+.fm-role-name { font-size: 11.5px; }
+.fm-phys-meta { margin-top: 8px; padding-top: 8px; gap: 4px; font-size: 11.5px; }
+
+/* ==========================================================================
+   SINGLE-SCREEN ZERO-SCROLL DESKTOP COCKPIT (>= 1120px)
+   ========================================================================== */
+.story-col-left,
+.story-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (min-width: 1120px) {
+  #screen-game.active {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: 1560px;
+    padding: 9px 16px;
+    overflow-y: auto;
+  }
+
+  #panel-story.active {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .story-layout {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 278px minmax(0, 1fr) 292px;
+    gap: 11px;
+    align-items: stretch;
+  }
+
+  .story-col-left,
+  .story-main,
+  .story-sidebar {
+    height: 100%;
+    min-height: 0;
+    gap: 8px;
+  }
+
+  .story-main {
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  /* Compact desktop rhythm inside center column so 0px scroll even at 1280x720 */
+  .story-main .matchday-top { padding: 6px 14px; }
+  .story-main .matchday-stage { padding: 8px 16px 7px; gap: 10px; }
+  .story-main .matchday-controls { padding: 7px 14px 8px; gap: 6px; }
+  .story-main .sb-card-head { padding: 5px 14px !important; }
+  .story-main .scoreboard-main { padding: 7px 16px; }
+  .story-main .sb-goals-split { padding: 5px 16px; }
+  .story-main .sb-player-bar { padding: 5px 14px; }
+  .story-main .fixture-strip { padding: 6px 10px; }
+  .story-main .fixture-tile { padding: 5px 5px; gap: 2px; }
+  .story-main #upcoming-fixtures-container .panel-header { padding: 6px 14px; }
+
+  .feed-panel,
+  .quick-offers-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .story-feed {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    padding: 8px 10px 10px;
+    gap: 7px;
+  }
+
+  .feed-item {
+    padding: 8px 10px;
+  }
+  .feed-title { font-size: 12.5px; }
+  .feed-body { font-size: 11.8px; }
+
+  .side-offers-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 1119px) {
+  .story-layout {
+    grid-template-columns: 1fr;
+  }
+  .story-main { order: 1; }
+  .story-col-left { order: 2; }
+  .story-sidebar { order: 3; }
+  .story-feed { max-height: 360px; }
+}
+
+@media (max-width: 640px) {
+  .sb-goals-split {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .sb-goals-divider { display: none; }
+  .sb-goals-col.away { align-items: flex-start; border-top: 1px dashed var(--border-subtle); padding-top: 6px; }
+  .sb-goal-row.away { justify-content: flex-start; text-align: left; flex-direction: row-reverse; }
+}
+
 
 
