@@ -21,6 +21,18 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
 - **Profil'de Sezon Detayı & Maç Kütüğü:** Tüm sezon istatistikleri ve hafta hafta maç listesi (rakip, skor, rol, dakika, gol, asist, puan). Kariyer kütüğüne dakika sütunu eklendi.
 - Eski kayıtlar çalışmaya devam eder (önceki maçların dakikası maç başı ~82 dk olarak tahmin edilir).
 
+## V5.1 — Mantık Düzeltmeleri, Gerçekçi Teklifler & Form Sistemi
+
+- **Mantıklı transfer teklifleri:** Kulüpler artık rastgele değil. Kimin teklif yapacağına senin seviyen, ligin seviyesi, performansın (ortalama puan, gol/asist), medya ünün, milli takım geçmişin ve menajerinin erişimi karar veriyor. Alt ligdeyken yurt içinden 1–2 üst ligden teklif gelir, yabancı amatör kulüpler seni bulamaz. Yurt dışı teklifleri ancak görünür olduğunda gelir. Zayıf kulüpler sadece süre almıyorsan gelir. Suudi/MLS teklifleri tecrübeli oyunculara gelir. Doğduğun ülkenin kulüpleri "memlekete dönüş" teklifi yapabilir. Her teklifte **"Neden sen?"** notu var.
+- **Form = forma:** İlk 11 kararı artık takımdaki **mevki rakibine** (seninle aynı mevkideki oyuncular) göre verilir. Bunun yanında formun, son 3 maç puanın, hoca güveni, taktik uyumu, dil, yorgunluk ve maç ritmi de hesaba katılır. Üst üste iki kötü maçta hoca seni **yedeğe çeker**. Üst üste üç iyi maçta **hocanın gözdesi** olursun. Maç öncesi ekranda rakibin ve artı/eksi nedenler görünür.
+- **Takımın gücüne katkın sadece oynarsan sayılır:** Önceden yedekteyken bile takıma senin bonusun ekleniyordu.
+- **Daha mantıklı maç motoru:** iç saha avantajı, son 5 maçın form momentumu, güç farkına göre üstel gol beklentisi. Kupa maçları da aynı modelle oynanır. Alt liglerdeki birebir aynı güçteki takımlara gerçek farklar verildi. Sezonlar arasında zengin ve başarılı kulüpler gelişir, toplam lig seviyesi sabit kalır.
+- **Fikstür bütün sezona yayıldı:** Küçük ligler (12–16 takım) artık Şubat'ta bitip 4 ay boş beklemiyor. Her lig çift devreli fikstürünü Ağustos–Mayıs arasında tamamlıyor.
+- **Avrupa kupaları geçen sezonun sıralamasına göre** (ve kupa şampiyonu Avrupa Ligi'ne) belirleniyor, kadro gücüne göre değil. Küme düşme/çıkma sayıları lig kurallarıyla birebir uyumlu (ör. Brezilya'da 4 takım).
+- **Kiralık sistemi:** Kiralık gittiğinde sezon sonunda kulübüne dönersin ya da satın alma opsiyonu kullanılır. Önceden kiralık transfer kalıcı oluyordu.
+- **Sözleşmeler:** Haziran'da imzalanan sözleşme yeni sezona girerken 1 yıl kaybetmiyor. Biten sözleşme artık sessizce uzamıyor: masada teklif varsa serbest transfer olursun, hoca güveniyorsa 1 yıllık kısa uzatma alırsın, güvenmiyorsa serbest kalıp yurt içinde başka kulübe gidersin. Yaz teklifleri 4. haftaya kadar masada kalır.
+- **Diğer:** Maç puanı enflasyonu giderildi (alt ligde her sezon "Yılın Oyuncusu" olunmuyor). 31 yaş üstü düşüş her yaz uygulanıyor ve piyasa değerin yaşa göre güncelleniyor. Kovulan teknik direktör kendi ülkesinin alt liginden iş bulur. TD teklifleri de ülke/itibar/dil mantığıyla geliyor.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti
