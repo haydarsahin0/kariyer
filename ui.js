@@ -283,7 +283,7 @@
           <div class="slot-info">
             ${renderCrestSVG(sl.club, 36)}
             <div style="min-width:0">
-              <div class="slot-title">${escapeHtml(sl.name)} <span class="badge ${sl.mode === 'manager' ? 'badge-manager' : 'badge-role'}">${sl.mode === 'manager' ? 'TD' : 'OYN'}</span></div>
+              <div class="slot-title">${escapeHtml(sl.name)} <span class="badge ${sl.mode === 'manager' ? 'badge-manager' : sl.retired ? 'badge-neutral' : 'badge-role'}">${sl.mode === 'manager' ? 'TD' : sl.retired ? 'EMEKLİ' : 'OYN'}</span></div>
               <div class="slot-meta">${escapeHtml(sl.clubName)} · ${escapeHtml(sl.date)} · OVR ${sl.ovr}</div>
             </div>
           </div>
@@ -365,7 +365,7 @@
     document.getElementById('tb-flag').textContent = nat.flag;
     document.getElementById('tb-name').textContent = s.name;
     const roleBadge = document.getElementById('tb-role-badge');
-    roleBadge.textContent = isMgr ? 'TEKNİK DİREKTÖR' : D.POSITIONS[s.player.pos].name;
+    roleBadge.textContent = isMgr ? 'TEKNİK DİREKTÖR' : s.retired ? 'EMEKLİ' : s.player.retirementPlanned ? `${D.POSITIONS[s.player.pos].name} · VEDA SEZONU` : D.POSITIONS[s.player.pos].name;
     roleBadge.className = `badge ${isMgr ? 'badge-manager' : 'badge-role'}`;
     document.getElementById('tb-age').textContent = `${isMgr ? s.manager.age : s.player.age} yaş`;
     document.getElementById('tb-club').textContent = club.name;
@@ -600,6 +600,9 @@
           renderAll();
         });
       });
+    } else if (s.retired && s.mode === 'player') {
+      decBox.innerHTML = renderRetirementScreen(s);
+      bindRetirementScreen(decBox);
     } else {
       decBox.innerHTML = renderTalkPrompt() + renderMatchdayHero(s, club);
       bindMatchdayActions(decBox);
@@ -621,6 +624,71 @@
       </div>`).join('');
 
     renderSidebarSnapshot();
+  }
+
+  function renderRetirementScreen(s) {
+    const rt = s.retirement || {};
+    const sm = rt.summary || E.getCareerSummary(s);
+    const tile = (k, v, sub = '') => `<div class="perf-tile"><span class="pt-v">${v}</span><span class="pt-k">${k}</span>${sub ? `<span class="pt-s">${sub}</span>` : ''}</div>`;
+    const tr = sm.trophies;
+    const clubs = sm.clubs.map(c => `
+      <div class="ret-club">
+        ${renderCrestSVG(E.getClubMeta(c.clubId), 26)}
+        <div><strong>${escapeHtml(c.name)}</strong><span>${c.from}–${c.to}${c.how === 'loan' ? ' · kiralık' : ''}</span></div>
+        <span class="ret-club-st">${c.apps} maç · ${c.goals} G · ${c.assists} A</span>
+      </div>`).join('');
+    const trophyList = tr.list.length ? tr.list.map(t => `<span class="ret-trophy">${escapeHtml(t.name)} <small>${escapeHtml(t.season)}</small></span>`).join('') : '<span class="tb-muted">Kupa kazanamadın — ama her maç bir hatıra.</span>';
+    const awardList = sm.awards.length ? sm.awards.map(a => `<span class="ret-award">${escapeHtml(a.name)} <small>${escapeHtml(a.season)}</small></span>`).join('') : '';
+    return `
+      <article class="decision-card retirement-card">
+        <div class="decision-banner">
+          <span class="decision-tag">EMEKLİLİK · KARİYER ÖZETİ</span>
+          <span class="pill-subtle">${escapeHtml(rt.season || E.getSeasonLabel(s))} · ${sm.age} yaş</span>
+        </div>
+        <div class="decision-body">
+          <div class="ret-head">
+            <div>
+              <h2>${escapeHtml(s.name)}</h2>
+              <p class="decision-text">${escapeHtml(rt.reasonText || '')} Son kulübün: <strong>${escapeHtml(rt.clubName || '')}</strong>.</p>
+            </div>
+            <div class="ret-legacy"><span>Kariyer Unvanı</span><strong>${escapeHtml(sm.legacy.title)}</strong><small>${escapeHtml(sm.legacy.desc)}</small></div>
+          </div>
+          ${sm.legendClub ? `<div class="offer-note">${escapeHtml(sm.legendClub)} seni kulüp efsaneleri arasına yazdı; veda maçında tribünler senin adını haykırdı.</div>` : ''}
+          <div class="perf-grid season">
+            ${tile('Sezon', sm.seasons)}
+            ${tile('Maç', sm.apps, `${Math.round(sm.minutes).toLocaleString('tr-TR')} dk`)}
+            ${tile('Gol', sm.goals)}
+            ${tile('Asist', sm.assists)}
+            ${tile('Ort. Puan', sm.avgRating !== null ? sm.avgRating.toFixed(2) : '—')}
+            ${tile('Zirve OVR', sm.peakOvr, `${sm.peakAge} yaşında`)}
+            ${tile('Milli Maç', sm.intlCaps, `${sm.intlGoals} gol${sm.u21Caps ? ` · U21: ${sm.u21Caps}` : ''}`)}
+            ${tile('Kupa', tr.list.length, `${tr.league} lig · ${tr.cup} kupa · ${tr.euro} Avrupa · ${tr.intl} milli`)}
+          </div>
+          ${sm.bestSeason ? `<p class="tb-muted ret-best">En iyi sezonun: <strong>${escapeHtml(sm.bestSeason.season)}</strong> · ${escapeHtml(sm.bestSeason.club)} · ${sm.bestSeason.goals} gol, ${sm.bestSeason.assists} asist${typeof sm.bestSeason.avgRating === 'number' ? `, ort. ${sm.bestSeason.avgRating}` : ''}</p>` : ''}
+          <h3 class="ret-sub">Kulüpler</h3>
+          <div class="ret-clubs">${clubs || '<span class="tb-muted">—</span>'}</div>
+          <h3 class="ret-sub">Kupalar &amp; Ödüller</h3>
+          <div class="ret-trophies">${trophyList}${awardList}</div>
+          <div class="sim-action-bar" style="margin-top:18px;">
+            ${sm.age >= 26 ? '<button type="button" class="btn-amber" id="btn-ret-to-manager">Teknik Direktörlüğe Başla</button>' : ''}
+            <button type="button" class="btn-secondary" id="btn-ret-menu">Ana Menü · Yeni Kariyer</button>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  function bindRetirementScreen(root) {
+    root.querySelector('#btn-ret-to-manager')?.addEventListener('click', () => {
+      const r = E.transitionToManager(STATE);
+      if (r.error) showToast(r.error, 'error'); else showToast('Teknik Direktörlük kariyerin başladı!');
+      renderAll();
+    });
+    root.querySelector('#btn-ret-menu')?.addEventListener('click', () => {
+      E.saveToSlot(STATE);
+      document.getElementById('screen-game').classList.remove('active');
+      document.getElementById('screen-start').classList.add('active');
+      renderStartSlots();
+    });
   }
 
   function renderMatchdayHero(s, club) {
@@ -725,15 +793,25 @@
               </div>` : ''}
             ${s.mode === 'player' && next && next.opp && !isInjured ? (() => {
               const outlook = E.getSelectionOutlook(s);
-              const sc = Math.round(outlook.chance * 100);
-              const lbl = sc >= 75 ? 'İlk 11 kesin gibi' : sc >= 50 ? 'İlk 11 adayı' : sc >= 30 ? 'Rotasyon · 2. yarı şansı' : 'Yedek kulübesi';
-              const cls = sc >= 75 ? 'badge-role' : sc >= 50 ? 'badge-info' : sc >= 30 ? 'badge-neutral' : 'badge-danger';
+              const pr = outlook.probs;
+              const sc = Math.round(pr.start * 100);
+              const outP = Math.round(pr.out * 100);
+              const benchP = Math.round((pr.sub + pr.bench) * 100);
+              const lbl = outlook.frozen ? 'Planlarda yoksun' : sc >= 75 ? 'İlk 11 kesin gibi' : sc >= 50 ? 'İlk 11 adayı' : sc >= 25 ? 'Rotasyon oyuncusu' : outP >= 50 ? 'Kadro dışı kalabilirsin' : 'Yedek kulübesi';
+              const cls = outlook.frozen ? 'badge-danger' : sc >= 75 ? 'badge-role' : sc >= 50 ? 'badge-info' : sc >= 25 ? 'badge-neutral' : 'badge-danger';
+              const plan = outlook.plan;
               return `
               <div class="approach-row">
                 <span class="ctrl-lbl">Beklenen Rol</span>
-                <span class="badge ${cls}" title="Form, hoca güveni, yorgunluk ve taktik uyumuna göre ilk 11 ihtimalin">${lbl} · %${sc}</span>
-                ${outlook.rival ? `<span class="tb-muted sel-rival" title="İlk 11'de yerini almak/korumak için geçmen gereken takım arkadaşın">Rakip: ${escapeHtml(outlook.rival.name)} (${outlook.rival.ovr})</span>` : ''}
+                <span class="badge ${cls}" title="Form, hoca güveni, mevkideki sıralaman, yorgunluk ve taktik uyumuna göre">${lbl}</span>
+                <span class="sel-probs" title="Bu maç için tahmini ihtimaller"><span class="sp-start">İlk 11 %${sc}</span><span class="sp-bench">Kulübe %${benchP}</span><span class="sp-out">Kadro dışı %${outP}</span></span>
+                ${outlook.rival ? `<span class="tb-muted sel-rival" title="İlk 11'de yerini almak/korumak için geçmen gereken takım arkadaşın">Rakip: ${escapeHtml(outlook.rival.name)} (${outlook.rival.ovr}) · Mevkide ${outlook.depth}. tercih</span>` : ''}
               </div>
+              ${plan ? `<div class="approach-row">
+                <span class="ctrl-lbl">Hocanın Planı</span>
+                <span class="badge ${plan.natural ? 'badge-neutral' : 'badge-manager'}">${escapeHtml(D.POSITIONS[plan.pos].name)}${plan.natural ? '' : ` · ${escapeHtml(E.famLevel(plan.fam))}`}</span>
+                ${plan.role ? `<span class="tb-muted">Rol: ${escapeHtml(plan.role.name)}</span>` : ''}
+              </div>` : ''}
               ${outlook.reasons.length ? `<div class="sel-reasons">${outlook.reasons.map(r => `<span class="sel-chip ${r.val > 0 ? 'pos' : 'neg'}">${r.val > 0 ? '▲' : '▼'} ${escapeHtml(r.label)}</span>`).join('')}</div>` : ''}`;
             })() : ''}
             ${s.mode === 'player' ? `
@@ -1019,6 +1097,7 @@
     }
     const d = lm.detail;
     if (d.userRole === 'injured') return `<strong>Sakatsın</strong> — maçı tribünden izliyorsun.`;
+    if (d.userRole === 'squad_out') return `<strong>Maç kadrosunda yoksun</strong> — maçı tribünden izliyorsun.`;
     const u = userPlayerOf(lm);
     if (!u || u.on === null) {
       return finished
@@ -1185,7 +1264,7 @@
         renderFrame();
         const u = userPlayerOf(lm);
         let note = '';
-        if (STATE.mode === 'player' && d.userRole !== 'injured') {
+        if (STATE.mode === 'player' && d.userRole !== 'injured' && d.userRole !== 'squad_out') {
           if (u && u.on !== null && u.on >= 46 && u.on <= 60) note = ' Hoca soyunma odasında sana döndü: “İkinci yarıya hazır ol!”';
           else if (u && u.on === 0 && (u.off === null || u.off > 45)) note = ' Soyunma odasında taktik konuşması yapılıyor.';
         }
@@ -1609,7 +1688,7 @@
           <div class="sm-tile"><span class="sm-v ${sm.avgRating !== null ? ratingClass(sm.avgRating) + '-txt' : ''}">${avg}</span><span class="sm-k">Ort. Puan</span><span class="sm-s">${sm.motm} MOTM</span></div>
           <div class="sm-tile"><span class="sm-v">${sm.goals}</span><span class="sm-k">Gol</span><span class="sm-s">${sm.minsPerGoal ? `${sm.minsPerGoal} dk/gol` : '—'}</span></div>
           <div class="sm-tile"><span class="sm-v">${sm.assists}</span><span class="sm-k">Asist</span><span class="sm-s">${sm.gaPer90} G+A/90</span></div>
-          <div class="sm-tile"><span class="sm-v">${sm.yellow}${IC.yellow} ${sm.red}${IC.red}</span><span class="sm-k">Kart</span><span class="sm-s">${sm.benchApps} kez kulübe</span></div>
+          <div class="sm-tile"><span class="sm-v">${sm.yellow}${IC.yellow} ${sm.red}${IC.red}</span><span class="sm-k">Kart</span><span class="sm-s">${sm.benchApps} kez kulübe${sm.squadOut ? ` · ${sm.squadOut} kadro dışı` : ''}</span></div>
         </div>
         ${last ? `<div class="sm-last"><span>Son ${sm.lastRatings.length} maç:</span>${last}</div>` : ''}
       </div>`;
@@ -2025,13 +2104,16 @@
     return 'fm-v-low';
   }
 
-  function renderFMPitchSVG(pos, secondaryPos) {
+  function renderFMPitchSVG(pos, secondaryPos, fam) {
     const dots = Object.entries(D.PITCH_POS_COORDS).map(([code, pt]) => {
       const isMain = code === pos;
-      const isSec = code === secondaryPos;
-      const fill = isMain ? '#22c55e' : isSec ? '#bef264' : 'rgba(255,255,255,0.22)';
+      const f = fam ? (fam[code] || 0) : null;
+      const isSec = fam ? (!isMain && f >= 10) : code === secondaryPos;
+      const fill = isMain ? '#22c55e' : fam
+        ? (f >= 18 ? '#4ade80' : f >= 14 ? '#a3e635' : f >= 10 ? '#d9f99d' : f >= 6 ? 'rgba(253,224,71,0.75)' : 'rgba(255,255,255,0.22)')
+        : isSec ? '#bef264' : 'rgba(255,255,255,0.22)';
       const stroke = isMain ? '#ffffff' : isSec ? '#ecfccb' : 'none';
-      const r = isMain ? 9 : isSec ? 6.5 : 4;
+      const r = isMain ? 9 : isSec ? (f !== null && f >= 14 ? 7.5 : 6.5) : (f !== null && f >= 6 ? 5 : 4);
       const ys = pt.mirrorY ? [pt.y, pt.mirrorY] : [pt.y];
       return ys.map(y => `
         ${isMain ? `<circle cx="${pt.x}" cy="${y}" r="13.5" fill="rgba(255,255,255,0.28)"/>` : ''}
@@ -2156,7 +2238,7 @@
           <div>
             <div class="fm-col-title">MEVKİLER</div>
             <div class="fm-pitch-box">
-              ${renderFMPitchSVG(profile.pos, profile.secondaryPos)}
+              ${renderFMPitchSVG(profile.pos, profile.secondaryPos, profile.posFam)}
               <div class="fm-pitch-label">${D.POSITIONS[profile.pos].name}${profile.secondaryPos ? ` · İkincil: ${D.POSITIONS[profile.secondaryPos].name}` : ''}</div>
             </div>
 
@@ -2199,6 +2281,37 @@
             </div>
           </div>
         </div>
+      </div>`;
+  }
+
+  function renderPositionPanel(s) {
+    const prof = E.getPositionProfile(s);
+    const plan = E.getPositionPlan(s);
+    if (!prof || !plan) return '';
+    const p = s.player;
+    const lvlCls = f => f >= 18 ? 'lv-nat' : f >= 14 ? 'lv-acc' : f >= 10 ? 'lv-comp' : f >= 6 ? 'lv-awk' : 'lv-no';
+    const rows = prof.filter(x => (p.pos === 'GK') === (x.pos === 'GK')).map(x => `
+      <div class="pos-row ${x.natural ? 'is-nat' : ''} ${x.pos === plan.pos ? 'is-plan' : ''}">
+        <span class="pos-code">${escapeHtml(D.POSITIONS[x.pos].code)}</span>
+        <span class="pos-name">${escapeHtml(x.name)}${x.apps ? ` <small class="pos-apps" title="Bu sezon bu mevkide oynadığın maç">${x.apps} maç</small>` : ''}${x.pos === plan.pos ? ' <span class="badge badge-info">Hocanın planı</span>' : ''}</span>
+        <span class="pos-bar"><span class="${lvlCls(x.fam)}" style="width:${Math.round(Math.min(20, x.fam) * 5)}%"></span></span>
+        <span class="pos-lvl ${lvlCls(x.fam)}">${escapeHtml(x.level)}</span>
+        <span class="pos-ovr" title="Bu mevkide efektif reytingin">${x.ovr}</span>
+      </div>`).join('');
+    const stars = plan.role ? renderStarsText(plan.role.stars) : '';
+    const myRole = (D.FM_ROLES[p.pos] || []).find(r => r.id === p.preferredRoleId);
+    const sameRole = plan.role && plan.pos === p.pos && myRole && myRole.id === plan.role.id;
+    return `
+      <div class="panel pos-panel">
+        <div class="panel-header"><h2>Mevkiler &amp; Hocanın Rolü</h2><span class="panel-meta">Oynadıkça yeni mevkiler açılır</span></div>
+        <div class="coach-plan">
+          <div><span class="tb-muted">Hoca seni şurada düşünüyor</span><strong>${escapeHtml(D.POSITIONS[plan.pos].name)}${plan.natural ? '' : ` <span class="badge badge-neutral">${escapeHtml(E.famLevel(plan.fam))}</span>`}</strong></div>
+          <div><span class="tb-muted">Senden istediği rol</span><strong>${escapeHtml(plan.role ? plan.role.name : '—')} <span class="stars-inline">${stars}</span></strong></div>
+          ${plan.reason ? `<p class="tb-muted coach-plan-note">${escapeHtml(plan.reason)}.</p>` : ''}
+          ${!sameRole && plan.role ? `<p class="tb-muted coach-plan-note">Senin tercihin ${escapeHtml(myRole ? myRole.name : '—')}; hoca farklı bir rol istiyor. Haftalık gelişimin, hocanın rolündeki kilit özelliklere de kayar.</p>` : ''}
+        </div>
+        <div class="pos-list">${rows}</div>
+        <p class="tb-muted pos-help">Seviyeler: Yabancı → Zorlanır → Tecrübesiz → <strong>Yeterli</strong> (mevki açılır) → Usta → Doğal. Bir sezonun büyük kısmını başka bir mevkide oynarsan ana mevkin değişebilir.</p>
       </div>`;
   }
 
@@ -2259,6 +2372,7 @@
         nat: s.nationality,
         pos: p.pos,
         secondaryPos: p.secondaryPos,
+        posFam: p.posFam,
         age: p.age,
         ovr: p.ovr,
         birthDate: p.birthDate,
@@ -2284,7 +2398,7 @@
           labels: Object.fromEntries([...D.FM_ATTRS.technical, ...D.FM_ATTRS.mental, ...D.FM_ATTRS.physical])
         }
       };
-      topSectionHtml = renderFMPlayerCard(userProfile, p.preferredRoleId) + renderDevHistory(p);
+      topSectionHtml = renderFMPlayerCard(userProfile, p.preferredRoleId) + renderPositionPanel(s) + renderDevHistory(p);
     } else {
       const mgrAttrsHtml = Object.entries(D.MANAGER_ATTR_LABELS).map(([k, lbl]) => renderAttrCard(lbl, m.attrs[k])).join('');
       topSectionHtml = `
@@ -2426,11 +2540,13 @@
       tile('Koşu', `${sm.distance.toFixed(0)} km`),
       tile('Kart', `${sm.yellow}${IC.yellow} ${sm.red}${IC.red}`),
       tile('Kulübede Kaldı', sm.benchApps, 'maç'),
+      tile('Kadro Dışı', sm.squadOut || 0, 'maç'),
       tile('Sakatlık', sm.injuryWeeks, 'hafta')
     ];
     const log = sm.log.slice().reverse();
     const roleLbl = (x) => x.role === 'start' ? (x.off !== null && x.off !== undefined ? `İlk 11 → ${x.off}'` : 'İlk 11')
-      : x.role === 'sub' ? `${IC.up} ${x.on}'` : x.role === 'bench' ? 'Kulübe' : x.role === 'injured' ? 'Sakat' : '—';
+      : x.role === 'sub' ? `${IC.up} ${x.on}'` : x.role === 'bench' ? 'Kulübe' : x.role === 'squad_out' ? 'Kadro dışı' : x.role === 'injured' ? 'Sakat' : '—';
+    const posTag = (x) => x.pos && x.pos !== p.pos ? ` <span class="badge badge-neutral" title="Ana mevkin dışında oynadın">${escapeHtml(D.POSITIONS[x.pos]?.code || x.pos)}</span>` : '';
     return `
       <div class="panel">
         <div class="panel-header">
@@ -2444,11 +2560,11 @@
               <thead><tr><th>Hf</th><th>Rakip</th><th class="num-col">Skor</th><th>Rol</th><th class="num-col">Dk</th><th class="num-col">G</th><th class="num-col">A</th><th class="num-col">Puan</th></tr></thead>
               <tbody>
                 ${log.map(x => `
-                  <tr class="${x.role === 'bench' || x.role === 'injured' ? 'row-dim' : ''}">
+                  <tr class="${x.role === 'bench' || x.role === 'injured' || x.role === 'squad_out' ? 'row-dim' : ''}">
                     <td>${x.w}</td>
                     <td>${x.home ? '' : '@ '}${escapeHtml(x.opp)}</td>
                     <td class="num-col"><span class="res-chip res-${x.res}">${x.res}</span> ${x.sc}</td>
-                    <td>${roleLbl(x)}${x.motm ? ' <span class="badge badge-manager">MA</span>' : ''}${x.rc ? ' ' + IC.red : x.y ? ' ' + IC.yellow : ''}</td>
+                    <td>${roleLbl(x)}${posTag(x)}${x.motm ? ' <span class="badge badge-manager">MA</span>' : ''}${x.rc ? ' ' + IC.red : x.y ? ' ' + IC.yellow : ''}</td>
                     <td class="num-col">${x.min || '—'}</td>
                     <td class="num-col">${x.g || ''}</td>
                     <td class="num-col">${x.a || ''}</td>
@@ -2563,7 +2679,23 @@
                     <span>26 yaşından itibaren doğrudan Teknik Direktörlüğe geçiş yapabilirsin!</span>
                   </div>
                   <button type="button" class="btn-amber btn-sm" id="btn-to-manager" ${s.player.age < 26 ? 'disabled' : ''}>Geçiş Yap</button>
-                </div>` : ''}
+                </div>
+                ${s.retired ? '' : `<div class="action-row retire-row ${s.player.retirementPlanned ? 'is-planned' : ''}">
+                  <div class="action-row-info">
+                    <strong>Emeklilik ${s.player.retirementPlanned ? '<span class="badge badge-manager">VEDA SEZONU</span>' : ''}</strong>
+                    <span>${s.player.retirementPlanned
+                      ? 'Bu sezonun sonunda kramponlarını asacaksın. Transfer teklifleri gelmiyor; son maçlarının tadını çıkar.'
+                      : s.player.age >= 30
+                        ? 'Sezon sonunda veda edebilir ya da hemen bırakabilirsin. Kariyer özetin ve mirasın çıkarılır.'
+                        : 'Henüz çok gençsin. İstersen kariyerini hemen sonlandırabilirsin (sezon sonu veda 30 yaşından itibaren).'}</span>
+                  </div>
+                  <div class="retire-btns">
+                    ${s.player.retirementPlanned
+                      ? '<button type="button" class="btn-secondary btn-sm" id="btn-retire-cancel">Kararından Dön</button>'
+                      : s.player.age >= 30 ? '<button type="button" class="btn-secondary btn-sm" id="btn-retire-announce">Sezon Sonu Veda</button>' : ''}
+                    <button type="button" class="btn-danger btn-sm" id="btn-retire-now">Hemen Bırak</button>
+                  </div>
+                </div>`}` : ''}
               <div class="action-row">
                 <div class="action-row-info">
                   <strong>İlişki &amp; Aile Yaşamı</strong>
@@ -2625,6 +2757,34 @@
       const r = E.pursueLicense(STATE);
       if (r.error) showToast(r.error, 'error'); else showToast('Yeni UEFA lisansı alındı!');
       renderAll();
+    });
+    document.getElementById('btn-retire-announce')?.addEventListener('click', () => {
+      openModal('Sezon Sonu Veda', '<p>Bu sezonun sonunda futbolu bırakacağını açıklamak istiyor musun? Transfer teklifleri kesilir; sezon bittiğinde kariyer özetin çıkar. Sezon bitmeden kararından dönebilirsin.</p>', '<button type="button" class="btn-secondary" id="btn-ra-cancel">Vazgeç</button><button type="button" class="btn-amber" id="btn-ra-ok">Açıkla</button>');
+      document.getElementById('btn-ra-cancel').addEventListener('click', closeModal);
+      document.getElementById('btn-ra-ok').addEventListener('click', () => {
+        const r = E.announceRetirement(STATE);
+        closeModal();
+        if (r.error) showToast(r.error, 'error'); else showToast('Veda kararın açıklandı. Son sezonun başlıyor!');
+        renderAll();
+      });
+    });
+    document.getElementById('btn-retire-cancel')?.addEventListener('click', () => {
+      const r = E.cancelRetirement(STATE);
+      if (r.error) showToast(r.error, 'error'); else showToast('Emeklilik kararını geri aldın.');
+      renderAll();
+    });
+    document.getElementById('btn-retire-now')?.addEventListener('click', () => {
+      const young = STATE.player.age < 30;
+      openModal('Futbolu Bırak', `<p>${young ? `<strong>${STATE.player.age} yaşındasın.</strong> ` : ''}Futbolculuk kariyerini <strong>şimdi</strong> sonlandırmak istediğine emin misin? Sözleşmen feshedilir ve bu kayıtta artık maç oynayamazsın. Ardından istersen teknik direktörlüğe geçebilirsin.</p>`, '<button type="button" class="btn-secondary" id="btn-rn-cancel">Vazgeç</button><button type="button" class="btn-danger" id="btn-rn-ok">Evet, Bırakıyorum</button>');
+      document.getElementById('btn-rn-cancel').addEventListener('click', closeModal);
+      document.getElementById('btn-rn-ok').addEventListener('click', () => {
+        const r = E.retireNow(STATE);
+        closeModal();
+        if (r.error) { showToast(r.error, 'error'); return; }
+        showToast('Kramponlarını astın.');
+        switchTab('story');
+        renderAll();
+      });
     });
     document.getElementById('btn-to-manager')?.addEventListener('click', () => {
       openModal('Teknik Direktörlüğe Geçiş', '<p>Futbolculuk kariyerini sonlandırıp hemen Teknik Direktörlük Kariyerine geçmek istiyor musun? Tüm servetin, dillerin ve kupaların korunur.</p>', '<button type="button" class="btn-secondary" id="btn-cancel-mgr">İptal</button><button type="button" class="btn-amber" id="btn-confirm-mgr">Evet, Kulübeye Geç!</button>');

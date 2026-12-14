@@ -4194,3 +4194,59 @@ html {
 .hist-terms { font-size: 11px; font-family: var(--font-display); letter-spacing: .05em; padding: 2px 8px; }
 .hist-terms.good { background: rgba(22,163,74,.14); color: #15803d; }
 .hist-terms.bad { background: rgba(220,38,38,.12); color: #b91c1c; }
+
+/* ===== V6.7 — selection, positions, retirement ===== */
+.sel-probs { display: inline-flex; gap: 0; font-family: var(--font-mono); font-size: 11.5px; border: 1px solid var(--border-subtle); }
+.sel-probs span { padding: 2px 7px; }
+.sel-probs .sp-start { background: var(--accent-soft); color: var(--accent-strong, var(--accent)); }
+.sel-probs .sp-bench { color: var(--text-secondary); border-left: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); }
+.sel-probs .sp-out { background: var(--danger-soft); color: var(--danger); }
+.pos-panel .coach-plan { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-elevated); }
+.coach-plan > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.coach-plan .tb-muted { font-size: 11.5px; }
+.coach-plan strong { font-size: 14px; }
+.coach-plan-note { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.45; }
+.stars-inline { color: var(--amber); font-size: 12px; letter-spacing: 1px; }
+.pos-list { display: grid; gap: 2px; padding: 8px 16px; }
+.pos-row { display: grid; grid-template-columns: 38px minmax(150px, 260px) minmax(60px, 1fr) 76px 34px; min-width: 0; gap: 10px; align-items: center; padding: 5px 0; font-size: 12.5px; border-bottom: 1px solid var(--border-subtle); }
+.pos-row:last-child { border-bottom: 0; }
+.pos-row.is-nat .pos-name { font-weight: 700; }
+.pos-row.is-plan { background: var(--accent-soft); }
+.pos-code { font-family: var(--font-display); letter-spacing: .05em; font-size: 12px; text-align: center; padding: 2px 0; background: var(--bg-inset); }
+.pos-bar { height: 7px; background: var(--border-subtle); min-width: 0; }
+.pos-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-bar span { display: block; height: 100%; }
+.pos-bar .lv-nat { background: #16a34a; } .pos-bar .lv-acc { background: #65a30d; } .pos-bar .lv-comp { background: #a3b81a; }
+.pos-bar .lv-awk { background: #d97706; } .pos-bar .lv-no { background: #9ca3af; }
+.pos-lvl { font-size: 11.5px; font-weight: 600; }
+.pos-lvl.lv-nat { color: #15803d; } .pos-lvl.lv-acc { color: #4d7c0f; } .pos-lvl.lv-comp { color: #65730a; }
+.pos-lvl.lv-awk { color: #b45309; } .pos-lvl.lv-no { color: var(--text-muted); }
+.pos-ovr { font-family: var(--font-mono); font-weight: 700; text-align: right; }
+.pos-apps { font-size: 11px; color: var(--text-muted); font-weight: 400; margin-left: 4px; }
+.pos-help { padding: 0 16px 14px; margin: 0; font-size: 11.5px; line-height: 1.45; }
+@media (max-width: 720px) {
+  .pos-panel .coach-plan { grid-template-columns: 1fr; }
+  .pos-row { grid-template-columns: 34px 1fr 70px 30px; }
+  .pos-row .pos-bar { display: none; }
+}
+.retire-row.is-planned { border-color: var(--amber) !important; }
+.retire-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.retirement-card .ret-head { display: grid; grid-template-columns: 1fr minmax(200px, 280px); gap: 16px; align-items: start; margin-bottom: 12px; }
+.ret-legacy { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: var(--ink, #111); color: #fff; border-left: 4px solid var(--amber); }
+.ret-legacy span { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; font-family: var(--font-display); }
+.ret-legacy strong { font-family: var(--font-display); font-size: 20px; letter-spacing: .03em; }
+.ret-legacy small { font-size: 12px; opacity: .85; line-height: 1.4; }
+.ret-sub { font-family: var(--font-display); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin: 16px 0 6px; color: var(--text-secondary); }
+.ret-best { margin: 10px 0 0; font-size: 12.5px; }
+.ret-clubs { display: grid; gap: 4px; }
+.ret-club { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border-subtle); }
+.ret-club > div { display: flex; flex-direction: column; min-width: 0; }
+.ret-club strong { font-size: 13px; }
+.ret-club span { font-size: 11.5px; color: var(--text-muted); }
+.ret-club-st { font-family: var(--font-mono); font-size: 12px !important; color: var(--text-secondary) !important; }
+.ret-trophies { display: flex; flex-wrap: wrap; gap: 6px; }
+.ret-trophy, .ret-award { font-size: 12px; padding: 4px 9px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); }
+.ret-trophy { border-left: 3px solid var(--amber); }
+.ret-award { border-left: 3px solid var(--accent); }
+.ret-trophy small, .ret-award small { color: var(--text-muted); margin-left: 4px; }
+@media (max-width: 720px) { .retirement-card .ret-head { grid-template-columns: 1fr; } }

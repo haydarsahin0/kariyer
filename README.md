@@ -127,6 +127,25 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
   - **Bosman:** Sözleşmenin son yılında ocak ayında yabancı kulüplerle bedelsiz ön sözleşme imzalayabilirsin. Sezon sonunda bedelsiz geçersin; bu süre içinde başka teklif gelmez.
 - **Teklif sıklığı:** Yazın gelen ortalama teklif sezon ortalamasına göre artar: 6.9 altı ~0,9, 7.1–7.3 ~1,4, 7.5 üstü ~2,3.
 
+## V6.7 — Gerçekçi Kadro Seçimi, Mevki & Rol Ataması, Emeklilik
+
+- **Kadro seçiminde yapay alt sınır yok:** Eskiden ne kadar kötü olursan ol en az %5 ilk 11, %12 oyuna girme şansın vardı. Artık hoca seni mevkindeki diğer oyuncularla kıyaslar (form, güven ve son maç puanları dahil). Senden daha iyi isimler varsa ne ilk 11'e ne kulübeye alır.
+  - Yeni durum **Kadro dışı**: maç kadrosunda yoksun, maçı tribünden izlersin. Maç ritmin daha hızlı düşer, moralin bozulur ve gelişimin yavaşlar.
+  - Maç günü ekranında artık üç ihtimal görünür: **İlk 11 / Kulübe / Kadro dışı**. Mevkinde kaçıncı tercih olduğun da yazar.
+  - Üst üste 4 maç kadro dışı kalırsan menajerin uyarır. Hoca güvenini tamamen kaybedersen basına "**planlarımda yok**" der. Kadroya girmek neredeyse imkânsızlaşır, kiralık veya transfer teklifleri artar. Güveni toplarsan ya da seviyeni yükseltirsen yeniden rotasyona girersin.
+  - Örnek (bir sezon, 4 deneme): Kulüp seviyesinin 8 puan üstündeysen %95 ilk 11. Seviyesindeysen %25 ilk 11, %33 kadro dışı. 8 puan altındaysan %0 ilk 11, %54 kadro dışı.
+- **Hoca mevkini ve rolünü seçer:** Her mevkide bir alışkanlık seviyen var: Yabancı → Zorlanır → Tecrübesiz → Yeterli → Usta → Doğal. Alışık olmadığın mevkide efektif reytingin düşer.
+  - Hoca seni ana mevkinde önünde isim varsa ya da takımda eksik varsa başka bir mevkide oynatabilir. Bazen de sadece dener. İyi oynarsan orada yeniden şans verir.
+  - Her hocanın her mevki için tercih ettiği bir rol vardır (ör. Mezzala yerine Derin Oyun Kurucu). Haftalık gelişimin bu rolün kilit özelliklerine de kayar.
+  - Başka bir mevkide oynadıkça o mevki öğrenilir. "Yeterli" seviyeye gelince **yeni mevki açılır** (haber akışına düşer), ardından Usta ve Doğal gelir. Bir sezonun %60'ından fazlasını başka bir mevkide oynarsan sezon sonunda ana mevkin değişir.
+  - Profil sekmesinde yeni **Mevkiler & Hocanın Rolü** paneli var: tüm mevkiler seviye çubuğu ve efektif OVR ile listelenir. Saha çiziminde açılan mevkiler renklenir. Maç günü ekranında "Hocanın Planı" satırı, sezon maç listesinde ise ana mevkin dışında oynadığın maçların etiketi görünür.
+- **Emeklilik:** Finans & Hayat sekmesinde yeni Emeklilik bölümü var.
+  - **Sezon Sonu Veda (30+ yaş):** Veda sezonu başlar, transfer teklifleri kesilir. Sezon bitmeden kararından dönebilirsin.
+  - **Hemen Bırak:** Kariyerin her yaşta, onaydan sonra hemen biter.
+  - **Zorunlu emeklilik:** 35 yaşından sonra sözleşmen bittiğinde kimse teklif etmez ve kulübün yenilemezse futbolu bırakırsın. 40 yaşında vücut artık izin vermez. 34 yaşından sonra kulüplerin ilgisi belirgin şekilde azalır, 33 yaşından sonra menajerin sezon sonunda emekliliği hatırlatır. Örnek: 33 yaşında 72 OVR bir orta saha çoğunlukla 36–37 yaşında bırakıyor.
+  - **Kariyer özeti ekranı:** Sezon ve maç sayısı, gol, asist, ortalama puan, zirve OVR, milli maçlar, kulüpler, kupalar ve ödüller, en iyi sezonun gösterilir. Bir **Kariyer Unvanı** verilir (Mütevazı Kariyer → Emektar → Saygın Kariyer → Yıldız Futbolcu → Futbol Efsanesi). Uzun süre oynadığın kulüp seni kulüp efsanesi ilan eder.
+  - Bu ekrandan teknik direktörlüğe geçebilir ya da ana menüye dönüp yeni kariyere başlayabilirsin. Slot listesinde emekli kariyerler "EMEKLİ" etiketiyle görünür.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti
