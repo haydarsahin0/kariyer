@@ -1072,6 +1072,7 @@
   /* -------------------- WEEK-BY-WEEK SIMULATION ENGINE -------------------- */
   function advanceWeek(state, silentQuick = false) {
     if (state.retired) return { stopped: true };
+    settleActiveEventQuietly(state);
     if (state.activeEvent) return { stopped: true, reason: 'event' };
 
     // If at week 44 (Summer end), transition into next season!
@@ -1085,8 +1086,9 @@
     const club = getCurrentClub(state);
     const tactic = state.mode === 'manager' ? getTactic(state.manager.tacticId) : getTactic(club.manager.tacticId);
 
-    // Tick language cooldown
+    // Tick language cooldown (old saves) and the running language course
     if (state.life.courseCooldown > 0) state.life.courseCooldown--;
+    tickLanguageCourse(state);
 
     // 1. Simulate ALL 56 leagues for this week's round (fast: < 2ms)
     let userMatchResult = null;
@@ -1168,6 +1170,9 @@
       }
     }
 
+    // Weekly training & ageing (player career)
+    if (state.mode === 'player' && state.player && !state.retired) weeklyDevelopment(state, userMatchResult);
+
     // 4. Advance week counter & handle window / end-of-season triggers
     state.week += 1;
     const nextCal = getWeekCalendar(state.season, state.week);
@@ -1244,6 +1249,7 @@
     let simulated = 0;
     let lastReason = null;
     for (let i = 0; i < maxWeeks; i++) {
+      settleActiveEventQuietly(state);
       if (state.activeEvent || state.week >= MAX_WEEK) break;
       const res = advanceWeek(state, true);
       simulated++;
@@ -1347,17 +1353,21 @@
   const CARD_W = { CB: 2.2, CDM: 2.4, FB: 1.8, CM: 1.5, W: 0.9, CAM: 0.9, ST: 1.0, GK: 0.25 };
   const ATTACKING_POS = ['ST', 'W', 'CAM'];
 
-  // Per-90 baselines for the personal match sheet
+  // Per-90 baselines for the personal match sheet. Calibrated on big-five league averages (Opta/FBref style
+  // per-90 numbers for regular starters) for a team with ~470 passes and 50% possession. The sheet then scales
+  // passes/touches with the team's own passing volume and defensive actions with the opponent's possession.
+  // drib = successful dribbles, aer = aerial duels won.
   const POS_PROFILE = {
-    ST:  { touches: 38, passes: 22, acc: 72, keyP: 1.2, shots: 3.0, drib: 1.4, tack: 0.6, int: 0.3, clr: 0.5, aer: 3.2, km: 10.1 },
-    W:   { touches: 50, passes: 30, acc: 78, keyP: 1.8, shots: 2.2, drib: 2.8, tack: 1.2, int: 0.6, clr: 0.4, aer: 1.0, km: 10.9 },
-    CAM: { touches: 62, passes: 42, acc: 82, keyP: 2.4, shots: 1.8, drib: 2.0, tack: 1.0, int: 0.7, clr: 0.3, aer: 0.8, km: 11.2 },
-    CM:  { touches: 72, passes: 56, acc: 86, keyP: 1.3, shots: 1.0, drib: 1.1, tack: 2.0, int: 1.3, clr: 0.8, aer: 1.5, km: 11.6 },
-    CDM: { touches: 72, passes: 58, acc: 88, keyP: 0.7, shots: 0.6, drib: 0.6, tack: 2.8, int: 2.0, clr: 1.8, aer: 2.2, km: 11.3 },
-    FB:  { touches: 62, passes: 44, acc: 81, keyP: 1.0, shots: 0.5, drib: 1.2, tack: 2.2, int: 1.4, clr: 2.0, aer: 1.5, km: 10.8 },
-    CB:  { touches: 58, passes: 50, acc: 88, keyP: 0.3, shots: 0.4, drib: 0.2, tack: 1.8, int: 1.6, clr: 5.0, aer: 4.0, km: 9.9 },
-    GK:  { touches: 34, passes: 28, acc: 70, keyP: 0, shots: 0, drib: 0, tack: 0, int: 0, clr: 1.0, aer: 0.5, km: 5.3 }
+    ST:  { touches: 34, passes: 18, acc: 71, keyP: 0.9, shots: 2.6, drib: 0.9, tack: 0.4, int: 0.2, clr: 0.4, aer: 2.3, km: 9.9 },
+    W:   { touches: 48, passes: 28, acc: 78, keyP: 1.5, shots: 2.0, drib: 1.6, tack: 0.8, int: 0.4, clr: 0.3, aer: 0.4, km: 10.6 },
+    CAM: { touches: 58, passes: 38, acc: 81, keyP: 2.0, shots: 1.8, drib: 1.3, tack: 0.9, int: 0.5, clr: 0.3, aer: 0.4, km: 10.9 },
+    CM:  { touches: 68, passes: 52, acc: 86, keyP: 1.1, shots: 1.0, drib: 0.6, tack: 1.8, int: 0.9, clr: 0.6, aer: 0.8, km: 11.3 },
+    CDM: { touches: 72, passes: 56, acc: 88, keyP: 0.6, shots: 0.7, drib: 0.4, tack: 2.4, int: 1.4, clr: 1.3, aer: 1.4, km: 11.0 },
+    FB:  { touches: 65, passes: 45, acc: 81, keyP: 0.8, shots: 0.4, drib: 0.6, tack: 1.9, int: 1.0, clr: 1.6, aer: 0.9, km: 10.4 },
+    CB:  { touches: 70, passes: 58, acc: 88, keyP: 0.2, shots: 0.5, drib: 0.2, tack: 1.5, int: 1.3, clr: 4.0, aer: 2.6, km: 9.6 },
+    GK:  { touches: 38, passes: 30, acc: 75, keyP: 0, shots: 0, drib: 0, tack: 0, int: 0, clr: 0.9, aer: 0.5, km: 5.3 }
   };
+
 
   function weightedPick(list, wFn) {
     if (!list.length) return null;
@@ -1602,7 +1612,7 @@
         const min = randInt(3, 90);
         const live = teams[side].filter(x => onPitchAt(x, min) && x.pos !== 'GK');
         const userLive = userPl && side === userSide && onPitchAt(userPl, min) && userPl.pos !== 'GK';
-        let shooter = userLive && Math.random() < (ATTACKING_POS.includes(userPl.pos) ? 0.38 : 0.14) ? userPl : null;
+        let shooter = userLive && Math.random() < (ATTACKING_POS.includes(userPl.pos) ? 0.36 : ['CM', 'CDM'].includes(userPl.pos) ? 0.12 : 0.07) ? userPl : null;
         if (!shooter) shooter = weightedPick(live.filter(x => !x.isUser), x => GOAL_W[x.pos] || 0.5);
         if (!shooter) continue;
         const keeper = teams[oppSide].find(x => x.pos === 'GK' && onPitchAt(x, min));
@@ -1626,29 +1636,38 @@
     const appr = state.matchApproach === 'attack' ? 3 : state.matchApproach === 'control' ? 2 : 0;
     poss += isHome ? appr : -appr;
     poss = Math.round(clamp(poss, 28, 72));
-    const mkStats = (side, possPct, goals, strength, oppGoals) => {
+    // Team numbers follow real league averages: ~12.5 shots, ~4.3 on target (≈34%), xG ≈ goals, ~5 corners.
+    // Passing volume and accuracy rise with the level of the club (amateur ~360 passes / ~71%, elite 550+ / 85%+).
+    const mkStats = (side, possPct, goals, strength, oppGoals, oppStrength) => {
       const T = teams[side];
-      const shots = Math.max(goals + chanceCount[side] + 1, Math.round(goals * 1.8 + possPct * 0.16 + rand(1, 6) + (strength - 65) * 0.12));
-      const onT = clamp(goals + chanceCount[side] + randInt(0, 2), goals, shots);
-      const passes = Math.round(possPct * rand(8.6, 10.4) + (strength - 60) * 2);
-      const passAcc = Math.round(clamp(66 + (strength - 55) * 0.55 + (possPct - 50) * 0.25 + rand(-3, 3), 62, 93));
+      const ownChances = events.filter(e => e.side === side && ['save', 'post', 'miss', 'block'].includes(e.type));
+      const savedChances = ownChances.filter(e => e.type === 'save').length;
+      const shots = Math.max(goals + ownChances.length + 1,
+        Math.round(4 + possPct * 0.13 + goals * 1.2 + (strength - oppStrength) * 0.08 + rand(-2, 3)));
+      const others = shots - goals - ownChances.length;
+      let extraOn = 0;
+      for (let i = 0; i < others; i++) if (Math.random() < 0.24) extraOn++;
+      const onT = clamp(goals + savedChances + extraOn, goals, shots);
+      const k = clamp(6.8 + (strength - 50) * 0.085, 6.2, 10.4);
+      const passes = Math.round(possPct * k * rand(0.92, 1.08));
+      const passAcc = Math.round(clamp(72 + (strength - 55) * 0.38 + (possPct - 50) * 0.2 + rand(-2.5, 2.5), 62, 92));
       return {
         poss: possPct, shots, onTarget: onT,
-        xg: Number(clamp(goals * 0.55 + (shots - goals) * 0.085 + rand(0.05, 0.45), 0.05, 5.5).toFixed(2)),
+        xg: Number(clamp(goals * 0.35 + (shots - goals) * 0.07 + rand(0, 0.3), 0.05, 5.5).toFixed(2)),
         bigChances: Math.min(shots, goals + randInt(0, 2)),
         passes, passAcc,
-        corners: clamp(Math.round(shots * 0.38 + rand(0, 3)), 0, 14),
-        fouls: randInt(7, 16),
+        corners: clamp(Math.round(shots * 0.3 + rand(-0.5, 2.5)), 0, 14),
+        fouls: randInt(7, 16) + (strength < 60 ? randInt(0, 2) : 0),
         offsides: randInt(0, 4),
-        tackles: randInt(12, 24),
+        tackles: randInt(11, 21),
         yellow: T.filter(x => x.y).length,
         red: T.filter(x => x.r).length,
         saves: 0
       };
     };
     const stats = {
-      home: mkStats('home', poss, res.hg, hS, res.ag),
-      away: mkStats('away', 100 - poss, res.ag, aS, res.hg)
+      home: mkStats('home', poss, res.hg, hS, res.ag, aS),
+      away: mkStats('away', 100 - poss, res.ag, aS, res.hg, hS)
     };
     stats.home.saves = Math.max(0, stats.away.onTarget - res.ag);
     stats.away.saves = Math.max(0, stats.home.onTarget - res.hg);
@@ -1706,31 +1725,46 @@
     const minutes = Math.max(1, (userPl.off ?? 90) - userPl.on);
     const m = minutes / 90;
     const prof = POS_PROFILE[userPl.pos] || POS_PROFILE.CM;
-    const q = clamp(1 + (rating - 6.6) * 0.18, 0.6, 1.6);
-    const vary = (base) => Math.max(0, Math.round(base * m * q * rand(0.7, 1.3)));
     const oppSide = side === 'home' ? 'away' : 'home';
+    const TS = detail.stats[side], OS = detail.stats[oppSide];
+    // attacking output follows the performance; passing volume follows the team; defending follows the opponent's ball
+    const q = clamp(1 + (rating - 6.6) * 0.15, 0.6, 1.5);
+    const qp = clamp(1 + (rating - 6.6) * 0.05, 0.88, 1.12);
+    const teamF = clamp((TS.passes || 470) / 470, 0.5, 1.6);
+    const defF = Math.pow(clamp((OS.poss || 50) / 50, 0.6, 1.5), 0.8);
+    const attF = Math.pow(clamp((TS.shots || 12.5) / 12.5, 0.5, 1.8), 0.5);
+    // stochastic rounding keeps small per-90 averages (0.2 dribbles, 0.6 key passes...) right over a season
+    const sround = x => Math.max(0, Math.floor(x + Math.random()));
+    const vary = (base, mult = q) => sround(base * m * mult * rand(0.7, 1.3));
+    const smooth = (base, mult) => sround(base * m * mult * rand(0.86, 1.14));
     const conceded = detail.events.filter(e => e.type === 'goal' && e.side === oppSide && onPitchAt(userPl, e.min)).length;
+    const myChances = detail.events.filter(e => e.user === 'self' && ['save', 'post', 'miss', 'block'].includes(e.type));
+    const mySaved = myChances.filter(e => e.type === 'save').length;
 
-    const shots = Math.max(userPl.g + detail.userChances, vary(prof.shots));
-    const onTarget = clamp(userPl.g + Math.round(detail.userChances * 0.5) + randInt(0, 1), userPl.g, shots);
-    const passes = Math.max(userPl.pos === 'GK' ? 8 : 4, vary(prof.passes));
-    const acc = clamp(Math.round(prof.acc + (p.ovr - 65) * 0.22 + (rating - 6.6) * 2 + rand(-6, 6)), 48, 98);
+    const isGK = userPl.pos === 'GK';
+    const shots = Math.max(userPl.g + myChances.length, vary(prof.shots, q * attF));
+    let extraOn = 0;
+    for (let i = 0; i < shots - userPl.g - myChances.length; i++) if (Math.random() < 0.25) extraOn++;
+    const onTarget = clamp(userPl.g + mySaved + extraOn, userPl.g, shots);
+    const passes = Math.max(isGK ? 6 : 3, smooth(prof.passes, qp * (isGK ? Math.sqrt(teamF) : teamF)));
+    const accNoise = rand(-3, 3) / Math.sqrt(Math.max(0.25, m));
+    const acc = clamp(Math.round(prof.acc + ((TS.passAcc || 82) - 82) * (isGK ? 0.9 : 0.85) + (p.ovr - 70) * 0.08 + (rating - 6.6) * 1.2 + accNoise), 40, 98);
     const sheet = {
       minutes, onMin: userPl.on, offMin: userPl.off, offReason: userPl.offReason,
       role: userPl.starter ? 'start' : 'sub',
       goals: userPl.g, assists: userPl.a, rating,
       shots, onTarget,
-      xg: Number((userPl.g * 0.32 + Math.max(0, shots - userPl.g) * (ATTACKING_POS.includes(userPl.pos) ? 0.085 : 0.06) + rand(0, 0.12) * m).toFixed(2)),
-      touches: Math.max(passes + 2, vary(prof.touches)),
+      xg: Number((userPl.g * 0.3 + Math.max(0, shots - userPl.g) * (ATTACKING_POS.includes(userPl.pos) ? 0.1 : 0.06) + rand(0, 0.08) * m).toFixed(2)),
+      touches: Math.max(passes + 2, smooth(prof.touches, qp * (isGK ? Math.sqrt(teamF) : 0.3 + 0.7 * teamF))),
       passes, passesCompleted: Math.round(passes * acc / 100), passAcc: acc,
-      keyPasses: Math.max(userPl.a, vary(prof.keyP)),
+      keyPasses: Math.max(userPl.a, vary(prof.keyP, q * attF)),
       dribbles: vary(prof.drib),
-      tackles: vary(prof.tack),
-      interceptions: vary(prof.int),
-      clearances: vary(prof.clr),
-      aerials: vary(prof.aer),
+      tackles: vary(prof.tack, defF),
+      interceptions: vary(prof.int, defF),
+      clearances: vary(prof.clr, defF),
+      aerials: vary(prof.aer, 1),
       fouls: Math.round(rand(0, 2.2) * m),
-      saves: userPl.pos === 'GK' ? detail.stats[side].saves : 0,
+      saves: isGK ? detail.stats[side].saves : 0,
       conceded,
       distance: Number((prof.km * m * rand(0.92, 1.08) * (0.94 + (p.fmAttrs?.stamina ?? 12) * 0.006)).toFixed(1)),
       yellow: userPl.y, red: userPl.r
@@ -2158,7 +2192,7 @@
     if (p.hotStreak && last.length && last[last.length - 1] < 6.8) p.hotStreak = false;
 
     // Weekly attribute progression every 4 matches played
-    if (st.apps % 4 === 0) evolvePlayerQuarterly(state, rating, focus);
+    if (st.apps % 4 === 0) evolvePlayerQuarterly(state);
 
     const roleText = role === 'start'
       ? (userPl.off !== null ? `İlk 11 · ${userPl.off}' ${offReason === 'red' ? 'kırmızı kart' : offReason === 'injury' ? 'sakatlanıp çıktı' : 'oyundan alındı'}` : 'İlk 11 · 90 dk')
@@ -2247,43 +2281,197 @@
     }
   }
 
-  function evolvePlayerQuarterly(state, recentRating, focus) {
+  // Growth/decline now happens every week in weeklyDevelopment(); this only refreshes the market value.
+  function evolvePlayerQuarterly(state) {
     const p = state.player;
-    ensurePlayerFM(state);
-    const gapToPot = p.hiddenPotential - p.ovr;
-    const allAttrs = Object.keys(D.ATTR_LABELS);
-    const posWeights = D.POSITIONS[p.pos].weights;
-    const weightedAttrs = allAttrs.slice().sort((a, b) => posWeights[b] - posWeights[a]).slice(0, 4);
-    const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
-
-    if (p.age <= 28 && gapToPot > 0) {
-      const ratingFactor = clamp(0.65 + (recentRating - 6.35) * 0.55, 0.35, 1.45);
-      const ageFactor = p.age <= 18 ? 1.38 : p.age <= 21 ? 1.25 : p.age <= 24 ? 1.0 : 0.62;
-      const staffFactor = (state.life.staff.fitness ? 1.18 : 1.0) * (state.life.staff.nutrition ? 1.06 : 1.0);
-      const pts = Math.max(0, Math.round(clamp(gapToPot * 0.17, 0.6, 4.2) * ratingFactor * ageFactor * staffFactor * intensity.growthMod * rand(0.75, 1.25)));
-      for (let i = 0; i < pts; i++) {
-        const r = Math.random();
-        const k = r < 0.48 ? pick(focus.attrs) : r < 0.84 ? pick(weightedAttrs) : pick(allAttrs);
-        if (p.attrs[k] < 96) {
-          p.attrs[k]++;
-          if (calcOvr(p.pos, p.attrs) > p.hiddenPotential) { p.attrs[k]--; break; }
-          syncFMAttrsOnGrowth(p, k, 1);
-        }
-      }
-    } else if (p.age >= 30) {
-      let decProb = (p.age - 29) * 0.08;
-      if (state.life.staff.physio) decProb *= 0.62;
-      if (state.life.staff.fitness) decProb *= 0.68;
-      if (Math.random() < decProb) {
-        const k = pick(p.age >= 33 ? ['pace', 'physical', 'dribbling'] : ['pace', 'physical']);
-        p.attrs[k] = clamp(p.attrs[k] - 1, 35, 95);
-        syncFMAttrsOnGrowth(p, k, -1);
-      }
-    }
-
     p.ovr = calcOvr(p.pos, p.attrs);
     const club = getCurrentClub(state);
     p.value = estimateMarketValue(p.ovr, p.age, club.tier, club.country);
+  }
+
+  /* -------------------- PLAYER DEVELOPMENT (V6.5) --------------------
+     Every one of the 36 FM attributes belongs to one of the 7 summary attributes that make up the OVR.
+     Each week the player earns development points from an age curve (fast at 17–21, flat at 28–29,
+     decline from 30 — pace/stamina first, experience keeps mental attributes rising until ~33),
+     scaled by the gap to potential, minutes and match ratings, club training level, determination,
+     training intensity and personal staff. Up to 3 attributes picked on the player card get a large share. */
+  const FM_GROUP = {
+    pace: 'pace', acceleration: 'pace', agility: 'pace',
+    dribbling: 'dribbling', firstTouch: 'dribbling', technique: 'dribbling', flair: 'dribbling', balance: 'dribbling',
+    passing: 'passing', vision: 'passing', crossing: 'passing', teamwork: 'passing',
+    finishing: 'finishing', longShots: 'finishing', heading: 'finishing', offTheBall: 'finishing', composure: 'finishing',
+    strength: 'physical', stamina: 'physical', jumping: 'physical', naturalFitness: 'physical',
+    tackling: 'physical', marking: 'physical', aggression: 'physical', bravery: 'physical',
+    freeKick: 'setPieces', penalty: 'setPieces', corners: 'setPieces', longThrows: 'setPieces',
+    decisions: 'mental', anticipation: 'mental', concentration: 'mental', determination: 'mental',
+    leadership: 'mental', positioning: 'mental', workRate: 'mental'
+  };
+  const GROUP_N = Object.values(FM_GROUP).reduce((o, g) => { o[g] = (o[g] || 0) + 1; return o; }, {});
+  const FM_TO_SUM = 3.85;              // one FM point ≈ 3.85 summary points spread over its group
+  const MAX_TRAIN_TARGETS = 3;
+  const DECLINE_W = { pace: 1.6, acceleration: 1.6, agility: 1.3, stamina: 1.1, naturalFitness: 0.9, jumping: 1.0, balance: 0.8, strength: 0.45, dribbling: 0.4, flair: 0.3, technique: 0.12, firstTouch: 0.12, finishing: 0.2, workRate: 0.6, aggression: 0.3 };
+  const EXPERIENCE_ATTRS = ['decisions', 'anticipation', 'positioning', 'composure', 'leadership', 'concentration', 'teamwork', 'vision'];
+
+  // Expected OVR change over a full season for a regular starter (multiplier ≈ 1)
+  function seasonalGrowthCurve(age) {
+    if (age <= 17) return 6.0;
+    return ({ 18: 5.5, 19: 5.0, 20: 4.5, 21: 4.0, 22: 3.2, 23: 2.5, 24: 1.8, 25: 1.3, 26: 0.9, 27: 0.6, 28: 0.3, 29: 0.1 })[age] ?? 0;
+  }
+  // FM points lost per season through ageing (spread mostly over pace & physical attributes)
+  function seasonalDeclineFm(age) {
+    if (age < 30) return 0;
+    return ({ 30: 2.5, 31: 3.5, 32: 4.5, 33: 6, 34: 7.5, 35: 9 })[age] ?? 11;
+  }
+  // Attributes far above the player's overall level grow slower (a 13/20 player does not get 20 composure)
+  function headroom(p, k, extra = 0) {
+    const core = (p.ovr - 24) / 3.85;
+    return clamp((core + 4.5 + extra - (p.fmAttrs[k] || 10)) / 4, 0.1, 1.2);
+  }
+
+  function ensureDev(p) {
+    if (!p.fmAttrs) return;
+    if (!Array.isArray(p.trainTargets)) p.trainTargets = [];
+    if (!p.fmProg) p.fmProg = {};
+    if (!p.sumProg) p.sumProg = {};
+    if (!p.fmSeasonBase) p.fmSeasonBase = { ...p.fmAttrs };
+    if (!p.devSeason) p.devSeason = { ovr: p.ovr, age: p.age };
+    if (!Array.isArray(p.ovrHistory)) p.ovrHistory = [];
+  }
+
+  function toggleTrainingTarget(state, key) {
+    const p = state.player;
+    if (!p || !FM_GROUP[key]) return { error: 'Bu özellik çalışılamaz.' };
+    ensurePlayerFM(state); ensureDev(p);
+    const i = p.trainTargets.indexOf(key);
+    if (i >= 0) p.trainTargets.splice(i, 1);
+    else {
+      if (p.trainTargets.length >= MAX_TRAIN_TARGETS) return { error: `En fazla ${MAX_TRAIN_TARGETS} özelliğe odaklanabilirsin. Önce birini çıkar.` };
+      p.trainTargets.push(key);
+    }
+    saveToSlot(state);
+    return { ok: true, targets: p.trainTargets.slice() };
+  }
+
+  function roleRelevance(p) {
+    const w = D.POSITIONS[p.pos].weights;
+    const role = (D.FM_ROLES[p.pos] || []).find(r => r.id === p.preferredRoleId) || (D.FM_ROLES[p.pos] || [])[0];
+    const key = new Set(role ? role.key : []), pref = new Set(role ? role.pref : []);
+    const rel = {};
+    for (const k in FM_GROUP) rel[k] = (w[FM_GROUP[k]] || 0.05) * (key.has(k) ? 1.6 : pref.has(k) ? 1.25 : 0.7);
+    return rel;
+  }
+  const ovrYield = (p, k) => (D.POSITIONS[p.pos].weights[FM_GROUP[k]] || 0) * FM_TO_SUM / GROUP_N[FM_GROUP[k]];
+  const normalize = o => { const t = Object.values(o).reduce((a, b) => a + b, 0) || 1; const r = {}; for (const k in o) r[k] = o[k] / t; return r; };
+
+  // Apply fractional FM progress; returns list of attributes that moved this week
+  function applyFmProgress(p, alloc, pts, capOvr) {
+    const moved = [];
+    for (const k in alloc) {
+      if (!alloc[k]) continue;
+      const cur = p.fmAttrs[k] || 10;
+      let add = pts * alloc[k];
+      if (add > 0 && cur >= 18) add *= 0.5;
+      if (add > 0 && cur >= 20) add = 0;
+      if (add < 0 && cur <= 4) add = 0;
+      p.fmProg[k] = (p.fmProg[k] || 0) + add;
+      const g = FM_GROUP[k];
+      while (p.fmProg[k] >= 1 && p.fmAttrs[k] < 20) {
+        // summary side first, so the potential ceiling can stop it
+        const before = p.attrs[g];
+        p.sumProg[g] = (p.sumProg[g] || 0) + FM_TO_SUM / GROUP_N[g];
+        let blocked = false;
+        while (p.sumProg[g] >= 1) {
+          p.attrs[g] = Math.min(96, p.attrs[g] + 1); p.sumProg[g] -= 1;
+          if (capOvr && calcOvr(p.pos, p.attrs) > capOvr) { p.attrs[g] -= 1; p.sumProg[g] = 0.99; blocked = true; break; }
+        }
+        if (blocked && p.attrs[g] === before) { p.fmProg[k] = 0.99; break; }
+        p.fmAttrs[k] += 1; p.fmProg[k] -= 1; moved.push({ k, d: 1 });
+      }
+      while (p.fmProg[k] <= -1 && p.fmAttrs[k] > 1) {
+        p.fmAttrs[k] -= 1; p.fmProg[k] += 1; moved.push({ k, d: -1 });
+        p.sumProg[g] = (p.sumProg[g] || 0) - FM_TO_SUM / GROUP_N[g];
+        while (p.sumProg[g] <= -1) { p.attrs[g] = Math.max(35, p.attrs[g] - 1); p.sumProg[g] += 1; }
+      }
+    }
+    return moved;
+  }
+
+  function weeklyDevelopment(state, matchRes) {
+    const p = state.player;
+    if (!p) return;
+    ensurePlayerFM(state); ensureDev(p);
+    const lm = matchRes && state.lastMatch && state.lastMatch.week === state.week ? state.lastMatch : null;
+    const injured = (lm && lm.role === 'injured') || (!lm && p.injuryWeeksLeft > 0);
+    let weekF;
+    if (injured) weekF = 0;
+    else if (lm && lm.played && lm.minutes > 0) weekF = 0.75 + 0.35 * Math.min(1, lm.minutes / 90) + clamp(((lm.rating || 6.6) - 6.6) * 0.25, -0.3, 0.4);
+    else if (lm) weekF = 0.62;                       // in the squad but did not play
+    else weekF = 0.85;                               // training week without a match
+    const club = getCurrentClub(state);
+    const clubF = 0.88 + clamp((club.strength - 55) * 0.008, 0, 0.27);
+    const detF = 1 + ((p.fmAttrs.determination || 10) - 10) * 0.025;
+    const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
+    const staffF = (state.life.staff.fitness ? 1.08 : 1) * (state.life.staff.nutrition ? 1.04 : 1);
+    const rel = roleRelevance(p);
+    const targets = (p.trainTargets || []).filter(k => FM_GROUP[k]);
+    const focus = D.TRAINING_FOCUSES.find(f => f.id === p.trainingFocus);
+    const ovr0 = calcOvr(p.pos, p.attrs);
+    const cap = p.hiddenPotential || 99;
+
+    // --- growth ---
+    const gap = cap - ovr0;
+    if (gap > 0 && weekF > 0) {
+      const seasonal = Math.min(seasonalGrowthCurve(p.age), gap * 0.6 + 0.4);
+      const dOvr = seasonal / 44 * weekF * clubF * detF * intensity.growthMod * staffF;
+      const def = normalize(Object.fromEntries(Object.keys(rel).map(k => [k, rel[k] * headroom(p, k)])));
+      const y0 = Object.keys(def).reduce((a, k) => a + def[k] * ovrYield(p, k), 0) || 0.05;
+      const pts = dOvr / y0;
+      let alloc = def;
+      if (targets.length) {
+        alloc = {}; for (const k in def) alloc[k] = def[k] * 0.55;
+        targets.forEach(k => { alloc[k] = (alloc[k] || 0) + 0.45 / targets.length * Math.min(1, headroom(p, k, 3)); });
+      } else if (focus && focus.id !== 'balanced' && focus.id !== 'recovery') {
+        const fk = Object.keys(FM_GROUP).filter(k => focus.attrs.includes(FM_GROUP[k]));
+        const sub = normalize(Object.fromEntries(fk.map(k => [k, rel[k]])));
+        alloc = {}; for (const k in def) alloc[k] = def[k] * 0.7 + (sub[k] || 0) * 0.3;
+      }
+      applyFmProgress(p, alloc, pts, cap);
+    }
+    // --- experience: mental sharpening from playing at a higher level of understanding (23–33) ---
+    if (p.age >= 23 && p.age <= 33 && weekF > 0 && calcOvr(p.pos, p.attrs) < cap + 1) {
+      const exp = 1.3 / 44 * Math.min(1.2, weekF);
+      const alloc = normalize(Object.fromEntries(EXPERIENCE_ATTRS.map(k => [k, (rel[k] + 0.02) * headroom(p, k)])));
+      applyFmProgress(p, alloc, exp, cap + 1);
+    }
+    // --- ageing ---
+    const decFm = seasonalDeclineFm(p.age);
+    if (decFm > 0) {
+      const nf = p.fmAttrs.naturalFitness || 10;
+      const decF = (state.life.staff.physio ? 0.78 : 1) * (state.life.staff.fitness ? 0.88 : 1) * clamp(1 - (nf - 10) * 0.03, 0.75, 1.25)
+        * (p.trainingFocus === 'recovery' ? 0.88 : 1);
+      const raw = {};
+      for (const k in FM_GROUP) {
+        if (FM_GROUP[k] === 'mental') continue;
+        const base = (DECLINE_W[k] || 0.12) * (targets.includes(k) ? 0.4 : 1);
+        raw[k] = base * clamp(((p.fmAttrs[k] || 10) - 4) / 8, 0.05, 1.3);   // low attributes have little left to lose
+      }
+      applyFmProgress(p, normalize(raw), -decFm * decF / 44, null);
+    }
+    p.ovr = calcOvr(p.pos, p.attrs);
+  }
+
+  // Season snapshot used by the player card (+/- since season start) and the development history
+  function closeDevSeason(state) {
+    const p = state.player;
+    if (!p || !p.fmAttrs) return;
+    ensureDev(p);
+    p.ovrHistory.push({ season: getSeasonLabel(state), age: p.age, from: p.devSeason.ovr, to: p.ovr, club: getCurrentClub(state).short || getCurrentClub(state).name });
+    if (p.ovrHistory.length > 25) p.ovrHistory.shift();
+  }
+  function openDevSeason(p) {
+    if (!p || !p.fmAttrs) return;
+    p.fmSeasonBase = { ...p.fmAttrs };
+    p.devSeason = { ovr: p.ovr, age: p.age };
   }
 
   function applyInjury(state, injuryObj) {
@@ -2748,6 +2936,7 @@
       }
     }
 
+    if (state.mode === 'player') closeDevSeason(state);
     if (state.mode === 'player') resolvePlayerContractAndLoan(state);
 
     applySeasonStrengthDrift(state);
@@ -2776,17 +2965,9 @@
       p.seasonStats = newSeasonStats();
       p.hotStreak = false;
       p.benchPenalty = 0;
-      // Ageing happens over the summer too (not only when you happen to play every 4th match)
-      if (p.age >= 31) {
-        let pts = p.age >= 34 ? 3 : p.age >= 32 ? 2 : 1;
-        if (state.life.staff.physio) pts -= 1;
-        for (let i = 0; i < pts; i++) {
-          const k = pick(p.age >= 33 ? ['pace', 'physical', 'dribbling'] : ['pace', 'physical']);
-          p.attrs[k] = clamp(p.attrs[k] - 1, 35, 95);
-          syncFMAttrsOnGrowth(p, k, -1);
-        }
-        p.ovr = calcOvr(p.pos, p.attrs);
-      }
+      // Ageing is handled week by week in weeklyDevelopment(); a new season starts a new development sheet
+      p.ovr = calcOvr(p.pos, p.attrs);
+      openDevSeason(p);
       const cc = getCurrentClub(state);
       p.value = estimateMarketValue(p.ovr, p.age, cc.tier, cc.country);
     } else {
@@ -3042,6 +3223,22 @@
     state.activeEvent = null;
     saveToSlot(state);
     return { ok: true, outcome, deltas };
+  }
+
+  // Questions off (default): an old "KARAR ANI" left in a save is settled with the safest option,
+  // so nothing blocks the week button or shows up as a question.
+  function settleActiveEventQuietly(state) {
+    if (!state || !state.activeEvent || (state.settings && state.settings.talkQuestions)) return;
+    try {
+      const evDef = D.EVENTS.find(e => e.id === state.activeEvent.id);
+      if (!evDef) { state.activeEvent = null; return; }
+      const ok = ch => !ch.minCash || (state.finance && state.finance.cash >= ch.minCash);
+      let idx = evDef.choices.findIndex(ch => ch.risk === 'safe' && !ch.gamble && ok(ch));
+      if (idx < 0) idx = evDef.choices.findIndex(ch => !ch.gamble && ok(ch));
+      if (idx < 0) idx = evDef.choices.findIndex(ok);
+      const res = idx >= 0 ? resolveEventChoice(state, idx) : null;
+      if (!res || res.error) state.activeEvent = null;
+    } catch (e) { state.activeEvent = null; }
   }
 
   function applyOutcome(state, eff) {
@@ -3500,19 +3697,33 @@
   }
 
   /* -------------------- LIFE, LANGUAGES, INVESTMENTS, LICENSES & MANAGER HUB -------------------- */
+  const LANG_COURSE_WEEKS = 8;
+  // A course runs for 8 weeks: you pay up front, the new level arrives when the course is finished.
   function takeLanguageCourse(state, langCode) {
     const cur = state.languages[langCode] || 0;
     if (cur >= 5) return { error: 'Bu dilde zaten C1+ seviyesindesin.' };
+    const run = state.life.course;
+    if (run) return { error: `Şu an ${D.LANGUAGES[run.lang]?.name || ''} kursun devam ediyor (${run.done}/${run.weeks} hafta).` };
     if (state.life.courseCooldown > 0) return { error: `Yeni dil dersi için ${state.life.courseCooldown} hafta daha beklemelisin.` };
     const lObj = D.LANGUAGES[langCode];
     const cost = Math.round(lObj.costPerLevel * (1 + cur * 0.25));
     if (state.finance.cash < cost) return { error: `Yetersiz nakit (${formatEuroFull(cost)} gerekli).` };
     state.finance.cash -= cost;
-    state.languages[langCode] = cur + 1;
-    state.life.courseCooldown = 8; // 8 haftada 1 seviye!
-    addFeed(state, { title: `Dil Eğitimi: ${lObj.name} → ${D.LANG_LEVELS[cur + 1]}`, body: `${formatEuroFull(cost)} ile ${lObj.name} seviyeni ${D.LANG_LEVELS[cur + 1]} yaptın.`, tone: 'positive' });
+    state.life.course = { lang: langCode, from: cur, to: cur + 1, weeks: LANG_COURSE_WEEKS, done: 0, cost };
+    addFeed(state, { title: `Dil Kursu Başladı: ${lObj.name} ${D.LANG_LEVELS[cur]} → ${D.LANG_LEVELS[cur + 1]}`, body: `${formatEuroFull(cost)} ödedin. Kurs ${LANG_COURSE_WEEKS} hafta sürecek, bitince ${lObj.name} seviyen ${D.LANG_LEVELS[cur + 1]} olacak.`, tone: 'neutral' });
     saveToSlot(state);
     return { ok: true };
+  }
+
+  function tickLanguageCourse(state) {
+    const c = state.life && state.life.course;
+    if (!c) return;
+    c.done = Math.min(c.weeks, (c.done || 0) + 1);
+    if (c.done < c.weeks) return;
+    const lObj = D.LANGUAGES[c.lang];
+    state.languages[c.lang] = Math.max(state.languages[c.lang] || 0, c.to);
+    state.life.course = null;
+    addFeed(state, { title: `Dil Kursu Tamamlandı: ${lObj ? lObj.name : c.lang} → ${D.LANG_LEVELS[c.to]}`, body: `${c.weeks} haftalık kursu bitirdin. Artık ${lObj ? lObj.name : ''} seviyen ${D.LANG_LEVELS[c.to]}.`, tone: 'positive' });
   }
 
   function buyInvestment(state, invId) {
@@ -3735,6 +3946,7 @@
       const parsed = JSON.parse(raw);
       parsed.slot = slot;
       ensurePlayerFM(parsed);
+      settleActiveEventQuietly(parsed);
       return parsed;
     } catch { return null; }
   }
@@ -3788,6 +4000,7 @@
     createNewCareer, advanceWeek, quickSimWeeks,
     resolveEventChoice, negotiateOffer, acceptOffer,
     takeLanguageCourse, buyInvestment, togglePersonalStaff, changeAgent,
+    toggleTrainingTarget, MAX_TRAIN_TARGETS, FM_GROUP,
     setRelationshipStage, pursueLicense, transitionToManager,
     setManagerTactic, inquireMarketPrice, acceptSquadBid, talkToSquadPlayer,
     signScoutPlayer, requestBudgetIncrease, distributePersonalBonus, investInClubOwnership,

@@ -87,6 +87,23 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
 - **İhtiyaca göre teklif:** Bir kulüp ancak senin mevkinde gerçekten ihtiyacı varsa teklif yapar. Bu ihtiyaç, mevkide oyuncusu eksik olması, oradaki en zayıf as oyuncusunun senden belirgin şekilde kötü olması, as oyuncusuyla rekabet edebilecek seviyede olman ya da genç yatırımı olarak değerlendirilmen olabilir. Teklif notunda kulübün seni neden istediği yazar.
 - **Daha az teklif:** Teklif sayısı sezon performansına, forma, görünürlüğüne ve süre durumuna bağlı. Ortalama bir sezondan sonra yazın ~0.7 teklif gelir, iyi bir sezondan sonra ~1.4–1.8, çok iyi bir sezondan sonra ~2.2 (en fazla 3). Kış döneminde teklif nadir (ortalama 0.15, en fazla 1). 32 yaş üstü oyuncuya üst seviyeden teklif daha az gelir. Teknik direktörlük teklifleri de azaltıldı.
 - Eski kayıtlarda bekleyen sorular otomatik olarak sonuçlanır.
+- **V6.4.1:** Eski kayıtlarda kalmış "KARAR ANI" kartları da artık en güvenli seçenekle otomatik kapanıyor ve haftayı bloklamıyor. Dosyalar sürüm etiketiyle (`?v=6.4.1`) yükleniyor, böylece güncellemeden sonra tarayıcı eski dosyaları önbellekten getirmiyor.
+
+## V6.5 — Gerçekçi İstatistikler, Kartından Antrenman & Gerçekçi Gelişim
+
+- **Canlı maçta anlık puan:** Maçı izlerken skor tablosunun altında "Anlık Puan" kutusu var. Puan oyuna girdiğin dakikada 6.0'dan başlar; golün, asistin, şutların, kartların ve skor değişimiyle ▲/▼ oynar ve maç sonunda gerçek maç puanına oturur.
+- **8 haftalık dil kursu:** Kursa başlayınca parayı peşin ödersin, seviye kurs bitince gelir. Finans & Hayat sekmesinde 8 parçalı ilerleme çubuğu var (ör. 3/8 hafta, %38). Kurs sürerken yeni kurs başlatılamaz.
+- **Gerçek verilere yakın maç istatistikleri:**
+  - Takım değerleri artık şu ortalamalarda: yaklaşık 12,5 şut, 4,5 isabetli şut, xG ≈ gol sayısı (~1,4), ~5 korner, ~11,5 faul.
+  - Pas sayısı ve isabeti lig seviyesine göre değişir: üst lig ~470 pas / %82, orta seviye ~430 / %77, amatör ~370 / %72.
+  - Oyuncu değerleri (topla buluşma, pas, isabet, şut, kilit pas, çalım, top kapma, kafa topu) büyük liglerin mevkiye göre 90 dakika ortalamalarına göre ayarlandı. Takımın topa sahip olma oranına ve pas sayısına göre ölçeklenir. Örnek: forvet ~34 topla buluşma, ~18 pas, ~2,6 şut; 6 numara ~72 topla buluşma ve %88 pas isabeti.
+- **Antrenmanı oyuncu kartından seç:** Profil'deki FM kartında bir özelliğe tıklayarak en fazla 3 tanesini haftalık antrenman odağı yaparsın. Seçtiğin özellikler vurgulanır. Altındaki çubuk bir sonraki +1'e ne kadar kaldığını, yanındaki sayı bu sezonki değişimi gösterir. Antrenman yoğunluğu (Hafif / Normal / Çift) da karttan seçilir.
+- **Gerçekçi gelişim:** Gelişim artık her hafta olur, eskisi gibi her 4 maçta bir değil.
+  - **Yaş eğrisi:** 17–21 yaşta hızlı, 24–27'de yavaş, 28–29'da zirve. 30 yaşından sonra önce hız, hızlanma ve dayanıklılık düşer. Tecrübeyle karar alma, öngörü ve pozisyon alma gibi mental özellikler 33 yaşına kadar artabilir.
+  - **Gelişimi etkileyenler:** potansiyele kalan mesafe, oynanan dakika ve maç puanı, kulübün antrenman seviyesi, Kararlılık özelliği, antrenman yoğunluğu ve kişisel personel. Sakatken gelişim olmaz, yedekte kalmak gelişimi yavaşlatır.
+  - **Antrenman odağı:** Seçtiğin özelliklere daha çok puan gider. Mevkine önemli özellikleri çalışırsan OVR'ye etkisi de büyük olur. 30 yaşından sonra çalıştığın fiziksel özellikler daha yavaş düşer.
+  - **Gelişim Geçmişi:** Profil'de her sezonun başındaki ve sonundaki OVR görünür.
+  - **Örnek kariyer:** potansiyeli 86 olan bir forvet 17 yaşında ~59 ile başlar, 26 yaşında ~81'e çıkar, 31 yaşına kadar zirvede kalır ve 36 yaşında ~75'e iner.
 
 ## Dosya Yapısı
 

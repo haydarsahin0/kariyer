@@ -749,7 +749,7 @@
             <button type="button" class="btn-secondary btn-sm" id="btn-sim-4w">4 Hafta Geç</button>
             <button type="button" class="btn-ghost btn-sm" id="btn-sim-window">Döneme Atla</button>
             ${next && next.opp ? `<button type="button" class="btn-ghost btn-sm ${s.liveMatch === false ? '' : 'is-on'}" id="btn-toggle-live" title="Maça Çık dediğinde maçı dakika dakika canlı izle">Canlı: ${s.liveMatch === false ? 'Kapalı' : 'Açık'}</button>` : ''}
-            ${s.mode === 'player' ? `<button type="button" class="btn-ghost btn-sm" data-jump-tab="profile">FM Kartım</button>` : ''}
+            ${s.mode === 'player' ? `<button type="button" class="btn-ghost btn-sm" data-jump-tab="profile">Antrenman · FM Kartım</button>` : ''}
           </div>
         </div>
       </article>`;
@@ -946,6 +946,73 @@
     return d.teams[d.userSide].find(x => x.isUser) || null;
   }
 
+  /* Live match rating: starts at 6.0 when you step on the pitch, moves with your own actions and the
+     score while you are on, and lands exactly on the final match rating at full time. */
+  function renderLanguageCourseCard(s) {
+    const c = s.life && s.life.course;
+    if (!c) return '';
+    const l = D.LANGUAGES[c.lang] || { name: c.lang };
+    const pct = Math.round((c.done / c.weeks) * 100);
+    const left = c.weeks - c.done;
+    const segs = Array.from({ length: c.weeks }, (_, i) => `<span class="lc-seg ${i < c.done ? 'done' : i === c.done ? 'now' : ''}"><em>${i + 1}</em></span>`).join('');
+    return `
+      <div class="lang-course">
+        <div class="lc-head">
+          <div><span class="lc-k">Devam eden kurs</span><strong class="lc-title">${escapeHtml(l.name)} · ${D.LANG_LEVELS[c.from]} → ${D.LANG_LEVELS[c.to]}</strong></div>
+          <div class="lc-pct">%${pct}</div>
+        </div>
+        <div class="lc-bar"><div class="lc-fill" style="width:${pct}%"></div></div>
+        <div class="lc-segs">${segs}</div>
+        <div class="lc-foot">${c.done}/${c.weeks} hafta tamamlandı · ${left === 1 ? 'Son hafta!' : `${left} hafta kaldı`} · Her oynanan hafta kurs ilerler</div>
+      </div>`;
+  }
+
+  function liveRatingAt(lm, t, finished) {
+    if (lm.isManager || STATE.mode === 'manager' || typeof lm.rating !== 'number') return null;
+    const d = lm.detail;
+    const u = userPlayerOf(lm);
+    if (!d || !u || u.on === null || t < u.on || (t === 0 && !finished && LIVE && LIVE.phase === 'pre')) return null;
+    if (finished) return lm.rating;
+    const end = u.off ?? 90;
+    const side = d.userSide;
+    const rawUntil = (lim) => {
+      let r = 6.0;
+      for (const e of d.events) {
+        if (e.min < u.on || e.min > lim) continue;
+        if (e.type === 'goal') {
+          if (e.user === 'goal') r += 1.0;
+          else if (e.user === 'assist') r += 0.7;
+          else r += e.side === side ? 0.1 : -0.18;
+        } else if (e.user === 'self') {
+          if (e.type === 'yellow') r -= 0.3;
+          else if (e.type === 'red') r -= 1.2;
+          else if (e.type === 'save' || e.type === 'post') r += 0.12;
+          else if (e.type === 'block') r += 0.05;
+          else if (e.type === 'miss') r -= 0.15;
+        } else if (e.type === 'save' && u.name && e.keeper === u.name) r += 0.25;
+      }
+      return r;
+    };
+    const total = Math.max(1, end - u.on);
+    const prog = Math.min(1, Math.max(0, (Math.min(t, end) - u.on) / total));
+    const v = rawUntil(Math.min(t, end)) + (lm.rating - rawUntil(end)) * prog;
+    return Math.round(Math.min(10, Math.max(3, v)) * 10) / 10;
+  }
+
+  function renderLiveRating(lm, t, finished) {
+    const box = document.getElementById('lv-rate');
+    if (!box) return;
+    const r = liveRatingAt(lm, t, finished);
+    if (r === null) { box.innerHTML = ''; box.classList.add('is-empty'); if (LIVE) LIVE.lastRate = null; return; }
+    box.classList.remove('is-empty');
+    const prev = LIVE ? LIVE.lastRate : null;
+    const trend = prev === null || prev === undefined ? '' : r > prev ? 'up' : r < prev ? 'down' : '';
+    const arrow = trend === 'up' ? '▲' : trend === 'down' ? '▼' : '';
+    box.innerHTML = `<span class="lv-rate-k">${finished ? 'Maç Puanın' : 'Anlık Puan'}</span><span class="rating-pill lv-rate-v ${ratingClass(r)}">${r.toFixed(1)}</span><span class="lv-rate-tr ${trend}">${arrow}</span>`;
+    if (trend) { box.classList.remove('flash-up', 'flash-down'); void box.offsetWidth; box.classList.add(trend === 'up' ? 'flash-up' : 'flash-down'); }
+    if (LIVE) LIVE.lastRate = r;
+  }
+
   function liveUserStatus(lm, t, finished) {
     if (lm.isManager || STATE.mode === 'manager') {
       return `<strong>Teknik alandasın</strong> · Taktik: ${escapeHtml(E.getTactic(STATE.manager.tacticId).name)}`;
@@ -972,10 +1039,10 @@
     const contrib = `${gSoFar ? ` · ${IC.goal} ${gSoFar}` : ''}${aSoFar ? ` · ${IC.assist} ${aSoFar}` : ''}`;
     if (u.off !== null && t >= u.off) {
       const why = u.offReason === 'red' ? 'kırmızı kartla oyundan atıldın' : u.offReason === 'injury' ? 'sakatlanıp oyundan çıktın' : 'oyundan alındın';
-      return `<strong>${u.off}' ${why}.</strong> ${end - u.on} dakika oynadın${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+      return `<strong>${u.off}' ${why}.</strong> ${end - u.on} dakika oynadın${contrib}`;
     }
-    if (finished) return `<strong>Maçı tamamladın</strong> · ${u.starter ? 'İlk 11 · 90 dk' : `${u.on}' oyuna girdin · ${90 - u.on} dk`}${contrib}${lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
-    return `<strong>Sahadasın</strong> · ${u.starter ? 'İlk 11' : `${u.on}' oyuna girdin`} · ${curMin} dk${contrib}${finished && lm.rating ? ` · Puan <span class="rating-pill ${ratingClass(lm.rating)}">${lm.rating}</span>` : ''}`;
+    if (finished) return `<strong>Maçı tamamladın</strong> · ${u.starter ? 'İlk 11 · 90 dk' : `${u.on}' oyuna girdin · ${90 - u.on} dk`}${contrib}`;
+    return `<strong>Sahadasın</strong> · ${u.starter ? 'İlk 11' : `${u.on}' oyuna girdin`} · ${curMin} dk${contrib}`;
   }
 
   function renderStatCompareRows(d, frac = 1, isLive = false) {
@@ -1038,7 +1105,7 @@
           const end = u.off ?? 90;
           return `<span class="lv-user-span" style="left:${(u.on / 90) * 100}%;width:${((end - u.on) / 90) * 100}%" title="Sahada olduğun dakikalar"></span>`;
         })()}</div>
-        <div class="lv-user" id="lv-user"></div>
+        <div class="lv-user-row"><div class="lv-user" id="lv-user"></div><div class="lv-rate is-empty" id="lv-rate"></div></div>
         <div class="lv-grid">
           <div class="lv-feed" id="lv-feed">
             <div class="lv-ev lv-ev-info"><span class="lv-ev-min">0'</span><span class="lv-ev-ic"></span><span class="lv-ev-tx">${escapeHtml(lm.compName)} — Hakem düdüğü çaldı, maç başlıyor!</span></div>
@@ -1092,6 +1159,7 @@
       document.getElementById('lv-phase').textContent = LIVE.phase === 'pre' ? 'Başlama Vuruşu' : LIVE.phase === '1H' ? '1. Yarı' : LIVE.phase === 'HT' ? 'Devre Arası' : LIVE.phase === '2H' ? '2. Yarı' : 'Maç Sonu';
       document.getElementById('lv-bar').style.width = `${(t / 90) * 100}%`;
       document.getElementById('lv-user').innerHTML = liveUserStatus(lm, t, fin);
+      renderLiveRating(lm, t, fin);
       document.getElementById('lv-stats').innerHTML = renderStatCompareRows(d, Math.max(0.02, t / 90), true);
 
       // Stream new events
@@ -2009,16 +2077,40 @@
     const prefSet = new Set(activeRole?.pref || []);
     const isGK = profile.pos === 'GK';
 
+    const tr = profile.train || null;   // only on your own card: pick weekly training attributes
     const renderAttrCol = (list, isTech = false) => list.map(([k, defaultLbl]) => {
       const lbl = (isGK && isTech && D.FM_GK_TECH_LABELS[k]) ? D.FM_GK_TECH_LABELS[k] : defaultLbl;
       const val = profile.fmAttrs?.[k] ?? 10;
       const hl = keySet.has(k) ? 'hl-key' : prefSet.has(k) ? 'hl-pref' : '';
-      return `
+      if (!tr) return `
         <div class="fm-attr-row ${hl}">
           <span class="fm-attr-lbl">${escapeHtml(lbl)}</span>
           <span class="fm-attr-num ${fmValClass(val)}">${val}</span>
         </div>`;
+      const on = tr.targets.includes(k);
+      const diff = val - (tr.base?.[k] ?? val);
+      const prog = Math.max(0, Math.min(1, tr.prog?.[k] || 0));
+      return `
+        <div class="fm-attr-row trainable ${hl} ${on ? 'is-train' : ''}" data-train-attr="${k}" role="button" tabindex="0" title="${on ? 'Antrenman odağından çıkar' : 'Bu hafta bu özelliği çalış'}">
+          <span class="fm-attr-lbl"><span class="fm-train-ic">${on ? '●' : '○'}</span>${escapeHtml(lbl)}</span>
+          ${diff ? `<span class="fm-attr-diff ${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '+' : ''}${diff}</span>` : ''}
+          <span class="fm-attr-num ${fmValClass(val)}">${val}</span>
+          ${on ? `<span class="fm-train-prog"><i style="width:${Math.round(prog * 100)}%"></i></span>` : ''}
+        </div>`;
     }).join('');
+    const trainBar = !tr ? '' : `
+      <div class="fm-train-bar">
+        <div class="ftb-main">
+          <span class="ftb-k">Haftalık Antrenman</span>
+          <span class="ftb-v">${tr.targets.length ? tr.targets.map(k => `<span class="ftb-chip">${escapeHtml(tr.labels[k] || k)}</span>`).join('') : '<span class="tb-muted">Odak yok · mevkine göre dengeli gelişim</span>'}</span>
+          <span class="ftb-count">${tr.targets.length}/${tr.max}</span>
+        </div>
+        <div class="ftb-side">
+          <div class="approach-pills">${D.TRAINING_INTENSITIES.map(ti => `<button type="button" class="approach-btn ${tr.intensity === ti.id ? 'active' : ''}" data-card-intensity="${ti.id}" title="${escapeHtml(ti.desc)}">${escapeHtml(ti.name.replace(' İdman', '').replace(' Tempo', ''))}</button>`).join('')}</div>
+          <span class="ftb-season">Bu sezon OVR <strong>${tr.seasonFrom}</strong> → <strong>${profile.ovr}</strong>${profile.ovr - tr.seasonFrom ? ` <em class="${profile.ovr > tr.seasonFrom ? 'up' : 'down'}">(${profile.ovr > tr.seasonFrom ? '+' : ''}${profile.ovr - tr.seasonFrom})</em>` : ''}</span>
+        </div>
+        <div class="ftb-hint">Kartta bir özelliğe tıkla: en fazla ${tr.max} özellik seç, her hafta gelişimin büyük kısmı onlara gider. Yanındaki çubuk bir sonraki +1'e ne kadar kaldığını, yeşil sayı bu sezonki değişimi gösterir. Gelişim yaşına, potansiyeline, oynadığın dakikalara ve maç puanlarına bağlıdır; 30 yaşından sonra seçtiğin fiziksel özellikler daha yavaş düşer.</div>
+      </div>`;
 
     const bestStars = Math.max(...roles.map(r => r.stars));
     const statusTag = profile.isCaptain ? 'Takım Kaptanı' : profile.ovr >= 78 ? 'Yıldız Oyuncu' : profile.age <= 18 ? 'Altyapı / Genç Yetenek' : 'As Kadro';
@@ -2056,7 +2148,8 @@
           </div>
         </div>
 
-        <div class="fm-body">
+        ${trainBar}
+        <div class="fm-body ${tr ? 'is-trainable' : ''}">
           <!-- Column 1: Pitch + Roles -->
           <div>
             <div class="fm-col-title">MEVKİLER</div>
@@ -2103,6 +2196,28 @@
               <div class="fm-phys-row"><span>Kişilik</span><span>${escapeHtml(profile.personality || 'Dengeli')}</span></div>
             </div>
           </div>
+        </div>
+      </div>`;
+  }
+
+  function renderDevHistory(p) {
+    const hist = (p.ovrHistory || []).slice(-8);
+    const cur = { season: 'Bu sezon', age: p.age, from: p.devSeason?.ovr ?? p.ovr, to: p.ovr, club: '' , live: true };
+    const rows = [...hist, cur];
+    const top = Math.max(p.hiddenPotential ? 0 : 0, ...rows.map(r => r.to), 60);
+    return `
+      <div class="panel dev-panel">
+        <div class="panel-header"><h2>Gelişim Geçmişi</h2><span class="panel-meta">Sezon başı → sezon sonu OVR</span></div>
+        <div class="dev-rows">
+          ${rows.map(r => {
+            const d = r.to - r.from;
+            return `<div class="dev-row ${r.live ? 'is-live' : ''}">
+              <span class="dev-s">${escapeHtml(r.season)}</span><span class="dev-a">${r.age} yaş</span>
+              <span class="dev-bar"><i style="width:${Math.round((r.to / top) * 100)}%"></i></span>
+              <span class="dev-o">${r.from} → <strong>${r.to}</strong></span>
+              <span class="dev-d ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d || '±0'}</span>
+            </div>`;
+          }).join('')}
         </div>
       </div>`;
   }
@@ -2160,9 +2275,14 @@
         intlCaps: p.careerTotals.intlCaps,
         intlGoals: p.careerTotals.intlGoals,
         u21Caps: p.careerTotals.u21Caps || 0,
-        u21Goals: p.careerTotals.u21Goals || 0
+        u21Goals: p.careerTotals.u21Goals || 0,
+        train: {
+          targets: p.trainTargets || [], prog: p.fmProg || {}, base: p.fmSeasonBase || {}, max: E.MAX_TRAIN_TARGETS,
+          intensity: p.trainingIntensity || 'normal', seasonFrom: p.devSeason?.ovr ?? p.ovr,
+          labels: Object.fromEntries([...D.FM_ATTRS.technical, ...D.FM_ATTRS.mental, ...D.FM_ATTRS.physical])
+        }
       };
-      topSectionHtml = renderFMPlayerCard(userProfile, p.preferredRoleId);
+      topSectionHtml = renderFMPlayerCard(userProfile, p.preferredRoleId) + renderDevHistory(p);
     } else {
       const mgrAttrsHtml = Object.entries(D.MANAGER_ATTR_LABELS).map(([k, lbl]) => renderAttrCard(lbl, m.attrs[k])).join('');
       topSectionHtml = `
@@ -2262,6 +2382,23 @@
         renderProfileTab();
       });
     });
+    // Weekly training: click attributes on your own card
+    root.querySelectorAll('[data-train-attr]').forEach(row => {
+      const act = () => {
+        const r = E.toggleTrainingTarget(STATE, row.dataset.trainAttr);
+        if (r.error) { showToast(r.error, 'warn'); return; }
+        renderProfileTab();
+      };
+      row.addEventListener('click', act);
+      row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+    });
+    root.querySelectorAll('[data-card-intensity]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        STATE.player.trainingIntensity = btn.dataset.cardIntensity;
+        E.saveToSlot(STATE);
+        renderProfileTab();
+      });
+    });
   }
 
   function renderSeasonDetailPanel(s) {
@@ -2348,20 +2485,23 @@
           <div class="panel">
             <div class="panel-header">
               <h2>Dil Kursları (10 Dil · A1 → C1)</h2>
-              <span class="panel-meta">${s.life.courseCooldown > 0 ? `${s.life.courseCooldown} hafta sonra yeni ders` : 'Ders almaya hazır'}</span>
+              <span class="panel-meta">${s.life.course ? `Kurs sürüyor · ${s.life.course.weeks - s.life.course.done} hafta kaldı` : s.life.courseCooldown > 0 ? `${s.life.courseCooldown} hafta sonra yeni ders` : 'Kursa başlamaya hazır · 8 hafta'}</span>
             </div>
+            ${renderLanguageCourseCard(s)}
             <div class="card-list">
               ${Object.values(D.LANGUAGES).map(l => {
                 const lvl = s.languages[l.code] || 0;
                 const cost = Math.round(l.costPerLevel * (1 + lvl * 0.25));
                 const maxed = lvl >= 5;
+                const inCourse = s.life.course && s.life.course.lang === l.code;
+                const busy = !!s.life.course || s.life.courseCooldown > 0;
                 return `
-                  <div class="action-row">
+                  <div class="action-row ${inCourse ? 'is-course' : ''}">
                     <div class="action-row-info">
                       <strong>${l.name} <span class="badge ${lvl >= 4 ? 'badge-role' : 'badge-neutral'}">${D.LANG_LEVELS[lvl]}</span></strong>
-                      <span>${maxed ? 'Akıcı / Ana dil seviyesi' : `Sonraki: ${D.LANG_LEVELS[lvl + 1]} · ${E.formatEuroFull(cost)}`}</span>
+                      <span>${maxed ? 'Akıcı / Ana dil seviyesi' : inCourse ? `Kursta → ${D.LANG_LEVELS[s.life.course.to]} · ${s.life.course.done}/${s.life.course.weeks} hafta` : `Sonraki: ${D.LANG_LEVELS[lvl + 1]} · ${E.formatEuroFull(cost)} · 8 hafta`}</span>
                     </div>
-                    <button type="button" class="btn-secondary btn-sm" data-lang-code="${l.code}" ${maxed || s.life.courseCooldown > 0 ? 'disabled' : ''}>${maxed ? 'Tamam' : 'Ders Al'}</button>
+                    <button type="button" class="btn-secondary btn-sm" data-lang-code="${l.code}" ${maxed || busy ? 'disabled' : ''}>${maxed ? 'Tamam' : inCourse ? 'Kursta' : 'Kursa Başla'}</button>
                   </div>`;
               }).join('')}
             </div>
@@ -2456,7 +2596,7 @@
 
     root.querySelectorAll('[data-lang-code]').forEach(b => b.addEventListener('click', () => {
       const r = E.takeLanguageCourse(STATE, b.dataset.langCode);
-      if (r.error) showToast(r.error, 'error'); else showToast('Dil eğitimi tamamlandı!');
+      if (r.error) showToast(r.error, 'error'); else showToast('Dil kursu başladı! 8 hafta sonra yeni seviyen gelecek.');
       renderAll();
     }));
     root.querySelectorAll('[data-buy-inv]').forEach(b => b.addEventListener('click', () => {

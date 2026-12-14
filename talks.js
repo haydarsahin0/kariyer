@@ -1348,7 +1348,7 @@
       if (!p.isCaptain && (p.squadRel ?? 55) >= 74 && p.trust >= 72 && p.age >= 23 && !hasFlag(s, 'capOffer') && (p.seasonStats?.starts || 0) >= 8) { setFlag(s, 'capOffer'); push('captaincy'); }
       if (p.age <= 21 && wk >= 8 && !hasFlag(s, 'youth')) { setFlag(s, 'youth'); push('youthPlan'); }
       const code = D().COUNTRIES[c.country]?.lang || 'EN';
-      if ((s.languages[code] || 0) <= 1 && wk >= 6 && !hasFlag(s, 'lang') && (s.life.courseCooldown || 0) === 0) { setFlag(s, 'lang'); push('language', { code }); }
+      if ((s.languages[code] || 0) <= 1 && wk >= 6 && !hasFlag(s, 'lang') && (s.life.courseCooldown || 0) === 0 && !s.life.course) { setFlag(s, 'lang'); push('language', { code }); }
       if ((wk === 21 || wk === 42) && !hasFlag(s, 'mkt' + wk)) { setFlag(s, 'mkt' + wk); push('marketUpdate'); }
     }
     return out;
