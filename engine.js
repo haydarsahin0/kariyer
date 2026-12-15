@@ -220,6 +220,8 @@
     if (!p.heightCm) Object.assign(p, generateBioMeta(p.pos, p.age));
     if (!p.preferredRoleId) p.preferredRoleId = (D.FM_ROLES[p.pos]?.[0]?.id) || 'af';
     ensurePositions(p);
+    ensureTraits(p);
+    if (!p.contract) p.contract = { clubId: state.clubId, since: state.season, appBonus: Math.round((p.salary || 20000) * 0.005 / 100) * 100 };
     if (p.sharpness === undefined) p.sharpness = 72;
     if (p.tacticalFit === undefined) p.tacticalFit = 68;
     if (p.discipline === undefined) p.discipline = 74;
@@ -1087,6 +1089,9 @@
     const club = getCurrentClub(state);
     const tactic = state.mode === 'manager' ? getTactic(state.manager.tacticId) : getTactic(club.manager.tacticId);
 
+    // Fixture congestion: clubs alive in Europe play midweek every other week (Sep–Mar)
+    state.congested = state.mode === 'player' && cal.matchRound !== null && state.week >= 7 && state.week <= 33 && state.week % 2 === 0 && clubInEurope(state);
+
     // Tick language cooldown (old saves) and the running language course
     if (state.life.courseCooldown > 0) state.life.courseCooldown--;
     tickLanguageCourse(state);
@@ -1174,7 +1179,7 @@
     }
 
     // Weekly training & ageing (player career)
-    if (state.mode === 'player' && state.player && !state.retired) { weeklyDevelopment(state, userMatchResult); updateScoutRadar(state, userMatchResult); if (userMatchResult) checkOutOfPlans(state); }
+    if (state.mode === 'player' && state.player && !state.retired) { weeklyDevelopment(state, userMatchResult); updateScoutRadar(state, userMatchResult); if (userMatchResult) checkOutOfPlans(state); tickSquadInjuries(state, !!userMatchResult); checkPromise(state); runIntlWindow(state); weeklyPlayerTicks(state, userMatchResult); }
 
     // 4. Advance week counter & handle window / end-of-season triggers
     state.week += 1;
@@ -1185,6 +1190,7 @@
 
     // Winter Transfer Window opens at Week 23!
     if (state.week === 23) {
+      evolveSquadWinter(state);
       state.offers = generateTransferOffers(state, 'winter');
       if (state.offers.some(o => o.type !== 'renewal')) emitSignal(state, 'offers', { window: 'winter', count: state.offers.length });
       if (state.mode === 'manager') {
@@ -1278,7 +1284,7 @@
     if (state.mode === 'player') {
       const p = state.player;
       const share = preRole === 'sub' ? 0.35 : 1;
-      const own = (p.injuryWeeksLeft > 0 || preRole === 'injured' || preRole === 'bench' || preRole === 'squad_out') ? 0
+      const own = (p.injuryWeeksLeft > 0 || preRole === 'injured' || preRole === 'bench' || preRole === 'squad_out' || preRole === 'suspended') ? 0
         : clamp((p.ovr - club.strength) * 0.25 + (p.form - 62) * 0.06 + langPen * 0.4 + (p.isCaptain ? 0.3 : 0), -3, 4) * share;
       return own + spiritBoost(state);
     } else {
@@ -1388,7 +1394,7 @@
     const strength = club.strength || club.baseStrength || 65;
     let pool;
     if (clubId === state.clubId && state.squad && state.squad.length) {
-      pool = state.squad.map(pl => ({ name: pl.name, pos: pl.pos, ovr: pl.ovr }));
+      pool = state.squad.filter(pl => !(pl.inj > 0)).map(pl => ({ name: pl.name, pos: pl.pos, ovr: pl.ovr }));
     } else {
       pool = (club.realPlayers || []).map(rp => ({ name: rp[0], pos: rp[1], ovr: rp[3] || strength }));
     }
@@ -1459,7 +1465,7 @@
     const aClub = getClub(state, res.awayId) || getClubMeta(res.awayId);
     const p = state.player;
     const role = uctx?.role || null;
-    const userEntry = (state.mode === 'player' && uctx && role !== 'injured' && role !== 'squad_out')
+    const userEntry = (state.mode === 'player' && uctx && role !== 'injured' && role !== 'squad_out' && role !== 'suspended')
       ? { name: state.name, pos: uctx.pos || p.pos, ovr: uctx.ovr || p.ovr, isUser: true } : null;
 
     const teams = {};
@@ -1816,9 +1822,9 @@
     const plan = getPositionPlan(state, club, tactic);
     const pos = plan.pos, myOvr = plan.ovr;
     const slots = SLOT_COUNT[pos] || 1;
-    const mates = (state.squad || []).filter(x => x.pos === pos).sort((a, b) => b.ovr - a.ovr);
+    const mates = availableMates(state, pos).sort((a, b) => mateRating(b) - mateRating(a));
     const rival = mates.length >= slots ? mates[slots - 1] : null;
-    const rivalOvr = rival ? rival.ovr : club.strength - 8;
+    const rivalOvr = rival ? mateRating(rival) : club.strength - 8;
     const gap = myOvr - rivalOvr;
 
     const recent = recentPlayedRatings(p, 3);
@@ -1826,7 +1832,7 @@
     // How the coach rates you this week (level + form + trust), used for the pecking order
     const coachView = myOvr + clamp((p.form - 60) * 0.1, -3, 3) + clamp((p.trust - 55) * 0.07, -3, 3)
       + (recentAvg !== null ? clamp((recentAvg - 6.8) * 2.5, -2.5, 2.5) : 0) - (p.benchPenalty || 0) * 2;
-    const ahead = mates.filter(m => m.ovr > coachView + 1).length;
+    const ahead = mates.filter(m => mateRating(m) > coachView + 1).length;
     const depth = ahead + 1; // 1 = first choice
 
     let score = 52;
@@ -1849,6 +1855,14 @@
     if (p.squadRel !== undefined) score += add(clamp((p.squadRel - 55) * 0.12, -5, 4), p.squadRel >= 55 ? 'Soyunma odası arkanda' : 'Soyunma odasıyla aran bozuk');
     const frozen = outOfPlansActive(state);
     if (frozen) score += add(-35, 'Hocanın planlarında yoksun');
+    if (p.adapt) score += add(-adaptPenalty(p) * 14, 'Yeni ülkeye uyum süreci');
+    const pers = club.manager?.personality;
+    if (pers === 'Gençlere Güvenen' && p.age <= 21) score += add(7, 'Hoca gençlere şans veriyor');
+    if (pers === 'Disiplinli' && (p.discipline ?? 74) < 60) score += add(-6, 'Disiplinli hoca, disiplin sicilin zayıf');
+    if (pers === 'Hücumcu') score += add(['ST', 'W', 'CAM'].includes(pos) ? 3 : ['CB', 'CDM'].includes(pos) ? -2 : 0, 'Hücumcu hoca');
+    if (pers === 'Sonuç Odaklı' && recentAvg !== null) score += add(clamp((recentAvg - 6.8) * 6, -6, 6), 'Sonuç odaklı hoca son maçlara bakıyor');
+    if (p.newCoach && p.newCoach.weeks > 0) reasons.push({ val: 0, label: 'Yeni hoca seni tanımaya çalışıyor' });
+    if (p.contract && p.contract.promise && !p.contract.promiseBroken && p.contract.clubId === state.clubId) score += add(p.contract.promise === 'first' ? 6 : 3, 'Sözleşmedeki süre vaadi');
     if (p.restNext) score += add(-70, 'Hoca bu hafta seni dinlendirecek');
 
     const start = clamp(score / 100, 0, 0.97);
@@ -1896,6 +1910,7 @@
   function preselectPlayerRole(state, club, tactic) {
     const p = state.player;
     if (p.injuryWeeksLeft > 0) return 'injured';
+    if ((p.suspension || 0) > 0) return 'suspended';
     const o = getSelectionOutlook(state, club, tactic);
     if (p.restNext) { p.restNext = false; return Math.random() < 0.6 ? 'sub' : 'bench'; }
     const r = Math.random();
@@ -1935,6 +1950,349 @@
         tone: 'negative'
       });
     }
+  }
+
+  /* -------------------- INJURY REALISM, HIDDEN TRAITS, ADAPTATION, NEW COACH, CARDS, CONGESTION (V6.8) -------------------- */
+  function injuryPart(name) {
+    return /Diz|Menisküs|Yan Bağ|Çapraz/i.test(name) ? 'Diz' : /Hamstring|Arka Adale|Adale/i.test(name) ? 'Arka adale'
+      : /Kasık/i.test(name) ? 'Kasık' : /Bilek/i.test(name) ? 'Ayak bileği' : /Aşil/i.test(name) ? 'Aşil' : 'Kas';
+  }
+  function recentInjuries(p, seasons, state) {
+    const now = state.season;
+    return (p.injuryHistory || []).filter(h => now - parseInt(String(h.season), 10) < seasons);
+  }
+  function injuryRiskFactor(state) {
+    const p = state.player;
+    const recent = recentInjuries(p, 2, state).length;
+    return clamp(1 + recent * 0.12, 1, 1.6) * (state.congested ? 1.15 : 1);
+  }
+  // Re-injury: a weak spot tends to go again
+  function rollInjury(state) {
+    const p = state.player;
+    const recent = recentInjuries(p, 2, state);
+    if (recent.length && Math.random() < 0.38) {
+      const part = injuryPart(pick(recent).name);
+      const same = D.INJURIES.filter(i => injuryPart(i.name) === part);
+      if (same.length) {
+        const base = pick(same);
+        return { ...base, weeks: base.weeks + randInt(1, 3), recur: true };
+      }
+    }
+    const r = Math.random();
+    const pool = r > 0.90 ? D.INJURIES.filter(i => i.severity === 'severe')
+      : r > 0.72 ? D.INJURIES.filter(i => i.severity === 'serious')
+      : r > 0.45 ? D.INJURIES.filter(i => i.severity === 'moderate')
+      : D.INJURIES.filter(i => i.severity === 'minor');
+    return pick(pool);
+  }
+
+  const TRAIT_INFO = {
+    injuryProneness: { name: 'Sakatlığa Yatkınlık', lvl: v => v >= 1.18 ? 'Çok yatkın' : v >= 1.02 ? 'Yatkın' : v >= 0.88 ? 'Normal' : 'Sağlam yapılı', good: v => v < 0.95 },
+    bigMatch: { name: 'Büyük Maç Oyuncusu', lvl: v => v >= 80 ? 'Büyük maçların adamı' : v >= 65 ? 'Baskıya dayanıklı' : v >= 52 ? 'Normal' : 'Baskıda kayboluyor', good: v => v >= 65 },
+    consistency: { name: 'İstikrar', lvl: v => v >= 78 ? 'Çok istikrarlı' : v >= 62 ? 'İstikrarlı' : v >= 50 ? 'Dalgalı' : 'Çok dalgalı', good: v => v >= 62 },
+    professionalism: { name: 'Profesyonellik', lvl: v => v >= 78 ? 'Model profesyonel' : v >= 62 ? 'Profesyonel' : v >= 50 ? 'Ortalama' : 'Disiplinsiz', good: v => v >= 62 },
+    adaptability: { name: 'Uyum Yeteneği', lvl: v => v >= 78 ? 'Her yere uyar' : v >= 62 ? 'Kolay uyum sağlar' : v >= 50 ? 'Normal' : 'Zor uyum sağlar', good: v => v >= 62 }
+  };
+  function ensureTraits(p) {
+    p.traits = p.traits || {};
+    const t = p.traits;
+    if (t.injuryProneness === undefined) t.injuryProneness = Number(rand(0.75, 1.35).toFixed(2));
+    if (t.bigMatch === undefined) t.bigMatch = randInt(45, 90);
+    if (t.adaptability === undefined) t.adaptability = randInt(45, 90);
+    if (t.consistency === undefined) t.consistency = randInt(42, 90);
+    if (t.professionalism === undefined) t.professionalism = randInt(42, 90);
+    p.traitsKnown = p.traitsKnown || {};
+    p.traitCounters = p.traitCounters || { big: 0 };
+  }
+  function revealTrait(state, key, how) {
+    const p = state.player;
+    ensureTraits(p);
+    if (p.traitsKnown[key]) return;
+    p.traitsKnown[key] = state.season;
+    const info = TRAIT_INFO[key];
+    const v = p.traits[key];
+    addFeed(state, { title: `Gizli Özellik Ortaya Çıktı: ${info.name}`, body: `${how} Sonuç: "${info.lvl(v)}". (Profil → Kişilik & Gizli Özellikler)`, tone: info.good(v) ? 'positive' : 'neutral' });
+  }
+  function getTraitProfile(state) {
+    const p = state.player;
+    if (!p) return [];
+    ensureTraits(p);
+    return Object.keys(TRAIT_INFO).map(k => ({ key: k, name: TRAIT_INFO[k].name, known: !!p.traitsKnown[k], level: p.traitsKnown[k] ? TRAIT_INFO[k].lvl(p.traits[k]) : null, good: p.traitsKnown[k] ? TRAIT_INFO[k].good(p.traits[k]) : null }));
+  }
+  function checkTraitReveals(state) {
+    const p = state.player;
+    ensureTraits(p);
+    const tc = p.traitCounters;
+    if (!p.traitsKnown.bigMatch && tc.big >= 6) revealTrait(state, 'bigMatch', `Derbi, kupa ve büyük rakip maçlarında ${tc.big} kez sahaya çıktın; analiz ekibi baskı altındaki performansını raporladı.`);
+    if (!p.traitsKnown.consistency && (p.careerTotals.apps || 0) >= 25) revealTrait(state, 'consistency', `${p.careerTotals.apps} resmi maçın ardından maç maç puan dağılımın netleşti.`);
+    if (!p.traitsKnown.injuryProneness && (recentInjuries(p, 2, state).length >= 3 || state.life.staff.physio)) revealTrait(state, 'injuryProneness', state.life.staff.physio ? 'Kişisel fizyoterapistin detaylı kas ve eklem taraması yaptı.' : 'Son iki sezondaki sakatlık geçmişin sağlık ekibini harekete geçirdi.');
+  }
+  const isBigMatch = (state, res, club, opp) => res.type === 'cup' || isRivalMove(club.id, opp.id) || (opp.strength >= club.strength + 4);
+
+  // Moving abroad: weeks of adaptation (language, character, family)
+  function startAdaptation(state, oldClub, newClub) {
+    const p = state.player;
+    ensureTraits(p);
+    if (newClub.country === oldClub.country) return;
+    if (newClub.country === state.nationality) { p.adapt = null; return; }
+    const lang = state.languages[D.COUNTRIES[newClub.country]?.lang || 'EN'] || 0;
+    const family = state.life.relationshipIdx >= 3 ? 4 : 0;
+    p.adapt = { country: newClub.country, level: clamp(Math.round(22 + lang * 9 + (p.traits.adaptability - 65) * 0.45 + family), 10, 75), weeks: 0 };
+  }
+  function tickAdaptation(state) {
+    const p = state.player, a = p.adapt;
+    if (!a) return;
+    if (getCurrentClub(state).country !== a.country) { p.adapt = null; return; }
+    const lang = state.languages[D.COUNTRIES[a.country]?.lang || 'EN'] || 0;
+    a.weeks++;
+    a.level = clamp(a.level + 1.1 + lang * 0.35 + (p.traits.adaptability - 65) * 0.025, 0, 100);
+    if (a.weeks === 12) revealTrait(state, 'adaptability', `${D.COUNTRIES[a.country]?.name || 'Yeni ülke'}'deki ilk üç ayın uyum yeteneğini ortaya koydu.`);
+    if (a.weeks === 18 && a.level < 48 && !p.homesick) {
+      p.homesick = state.season;
+      addFeed(state, { title: 'Sıla Hasreti', body: `${D.COUNTRIES[a.country]?.name || 'Yeni ülke'}'ye hâlâ alışamadın (uyum %${Math.round(a.level)}). Menajerin: "Ülkene dönmek istersen ilgilenen kulüpler var; ya da dil kursuna yüklenip direnelim."`, tone: 'warning' });
+    }
+    if (a.level >= 80) {
+      p.adapt = null; p.homesick = null;
+      addFeed(state, { title: 'Yeni Ülkene Alıştın', body: `${D.COUNTRIES[a.country]?.name || ''} artık evin gibi. Uyum süreci tamamlandı; performansın tam kapasite.`, tone: 'positive' });
+    }
+  }
+  const adaptPenalty = p => p.adapt ? clamp((80 - p.adapt.level) / 80, 0, 1) : 0;
+
+  // A homesick player gets a call from home
+  function homeComingOffer(state, windowType) {
+    const p = state.player;
+    if (!p.homesick || state.season - p.homesick > 1 || p.loan) return null;
+    const home = Object.keys(state.world.clubs).filter(id => getClubMeta(id).country === state.nationality && Math.abs(state.world.clubs[id].s - p.ovr) <= 6 && id !== state.clubId);
+    if (!home.length || Math.random() > (windowType === 'summer' ? 0.75 : 0.45)) return null;
+    const off = buildPlayerOffer(state, getClub(state, pick(home)), false, false);
+    off.tag = 'former';
+    off.interestNote = 'Sıla hasretini duyan kulüp seni ülkene geri getirmek istiyor.';
+    return off;
+  }
+
+  // Suspensions: 5 yellows = 1 match, second yellow = 1, straight red = 2–3
+  function applyCardSuspension(state, yellow, red, secondYellow) {
+    const p = state.player;
+    const st = p.seasonStats;
+    let ban = 0, why = '';
+    if (red) { ban = secondYellow ? 1 : (Math.random() < 0.25 ? 3 : 2); why = secondYellow ? 'ikinci sarıdan kırmızı kart' : 'direkt kırmızı kart'; }
+    else if (yellow && st.yellow > 0 && st.yellow % 5 === 0) { ban = 1; why = `${st.yellow}. sarı kart (biriktirme)`; }
+    if (!ban) return;
+    p.suspension = (p.suspension || 0) + ban;
+    addFeed(state, { title: `Ceza: ${ban} Maç`, body: `${why} nedeniyle ${ban} maç cezalısın. Bu sürede kadroda yer alamayacaksın.`, tone: 'negative' });
+  }
+
+  function weeklyPlayerTicks(state, matchRes) {
+    const p = state.player;
+    tickAdaptation(state);
+    if (p.newCoach && p.newCoach.weeks > 0) {
+      if (p.newCoach.trust0 === null) p.newCoach.trust0 = p.trust;
+      p.newCoach.weeks--;
+      if (p.newCoach.weeks === 0) {
+        const d = p.trust - (p.newCoach.trust0 ?? p.trust);
+        addFeed(state, { title: `Yeni Hocanın Gözünde: ${d >= 4 ? 'Olumlu' : d <= -4 ? 'Olumsuz' : 'Kararsız'}`, body: `${p.newCoach.name} ile ilk 6 hafta tamamlandı. Hoca güveni ${d >= 0 ? '+' : ''}${d} (${p.trust}). ${d >= 4 ? 'Yeni sistemde kendine yer açtın.' : d <= -4 ? 'Yeni hocanın planlarında geride kaldın; performansla yeniden ikna etmen gerek.' : 'Hoca henüz kararını vermedi.'}`, tone: d >= 4 ? 'positive' : d <= -4 ? 'negative' : 'neutral' });
+      }
+    }
+    if (state.congested && matchRes && state.lastMatch?.played) p.fatigue = clamp(p.fatigue + 4, 5, 96);
+    checkTraitReveals(state);
+    checkMilestones(state);
+    if (matchRes) checkClubRecords(state);
+  }
+
+  function clubInEurope(state) {
+    const eu = state.competitions.europe;
+    if (!eu) return false;
+    for (const br of [eu.ucl, eu.uel, eu.uecl]) {
+      if (!br?.rounds) continue;
+      let seen = false, out = false;
+      for (const rd of br.rounds) for (const m of rd.matches || []) {
+        if (m.a?.id === state.clubId || m.b?.id === state.clubId) { seen = true; if (m.winner && m.winner.id !== state.clubId) out = true; }
+      }
+      if (seen && !out) return true;
+    }
+    return false;
+  }
+
+  /* -------------------- LIVING SQUAD (V6.8): teammates age, develop, get injured, leave and arrive -------------------- */
+  const SQUAD_TARGET = { GK: 3, CB: 4, FB: 4, CDM: 2, CM: 3, CAM: 2, W: 4, ST: 3 };
+  const mateRating = x => x.ovr + (x.fav || 0);
+  const availableMates = (state, pos) => (state.squad || []).filter(x => x.pos === pos && !(x.inj > 0));
+
+  function makeSquadPlayer(club, pos, ovr, age, joined, from) {
+    const nat = Math.random() < 0.7 ? club.country : pick(Object.keys(D.BIRTH_NATIONS));
+    return {
+      id: uid('pl'), name: randomPersonName(nat), nat, pos, age, ovr,
+      potential: clamp(ovr + (age <= 21 ? randInt(5, 13) : age <= 24 ? randInt(1, 6) : randInt(0, 2)), ovr, 93),
+      key1: clamp(ovr + randInt(-3, 4), 45, 93), key2: clamp(ovr + randInt(-3, 4), 45, 93),
+      morale: randInt(62, 84), happiness: joined === 'youth' ? 'Altyapı' : 'Yeni Transfer',
+      salary: estimateAnnualSalary(ovr, club.tier, club.country), value: estimateMarketValue(ovr, age, club.tier, club.country),
+      contractYears: randInt(2, 4), isCaptain: false, isCloseAlly: false, isListed: false, marketInquired: false,
+      isReal: false, goals: 0, assists: 0, apps: 0, joined, from: from || null, joinedSeason: null
+    };
+  }
+
+  function userDepthPos(state) {
+    const p = state.player;
+    return (p.weekPos && p.weekPos.season === state.season && p.weekPos.pos) || p.pos;
+  }
+
+  // A teammate signed for YOUR position is news: you will feel it in selection
+  function announceArrival(state, pl, how) {
+    const p = state.player;
+    const myPos = userDepthPos(state);
+    const threat = (pl.pos === p.pos || pl.pos === myPos) && pl.ovr >= p.ovr - 3;
+    if (how === 'youth') {
+      if (pl.pos === p.pos || pl.potential >= 80) addFeed(state, { title: `Altyapıdan Yükseldi: ${pl.name}`, body: `${pl.age} yaşındaki ${D.POSITIONS[pl.pos].name} ${pl.name} A takıma alındı (OVR ${pl.ovr}, scout notu: büyük potansiyel).${pl.pos === p.pos ? ' Mevkinde yeni bir genç var.' : ''}`, tone: 'neutral' });
+      return;
+    }
+    if (threat) {
+      addFeed(state, {
+        title: `Mevkine Transfer: ${pl.name}`,
+        body: `Kulüp ${D.POSITIONS[pl.pos].name} mevkine ${pl.from ? pl.from + "'dan " : ''}${pl.name}'i (${pl.age}, OVR ${pl.ovr}) transfer etti. ${pl.ovr > p.ovr ? 'Forma rekabeti kızıştı — yerini korumak zorlaşacak.' : 'Rekabet arttı, formunu korursan yine öndesin.'}`,
+        tone: pl.ovr > p.ovr ? 'warning' : 'neutral'
+      });
+    }
+  }
+
+  function squadDepartures(state, club, winter) {
+    const p = state.player;
+    const out = [];
+    for (const pl of state.squad.slice()) {
+      let reason = null, dest = null;
+      if (!winter && (pl.age >= 38 || (pl.age >= 35 && Math.random() < 0.45))) reason = 'retire';
+      else if (pl.ovr >= club.strength + 4 && pl.age <= 29 && Math.random() < (winter ? 0.08 : 0.32)) {
+        const buyers = Object.keys(state.world.clubs).filter(id => id !== club.id && state.world.clubs[id].s >= pl.ovr - 1 && state.world.clubs[id].s > club.strength + 2);
+        if (buyers.length) { reason = 'sold'; dest = getClubMeta(pick(buyers)).name; }
+      } else if (!winter && pl.contractYears <= 0) {
+        if (pl.ovr < club.strength - 5 && Math.random() < 0.55) reason = 'released';
+        else pl.contractYears = randInt(1, 3);
+      }
+      if (reason) {
+        state.squad = state.squad.filter(x => x.id !== pl.id);
+        out.push({ pl, reason, dest });
+      }
+    }
+    // Over-stocked positions: the weakest is let go / loaned out
+    for (const pos of Object.keys(SQUAD_TARGET)) {
+      const list = state.squad.filter(x => x.pos === pos).sort((a, b) => a.ovr - b.ovr);
+      if (list.length > SQUAD_TARGET[pos] + 1) {
+        const pl = list[0];
+        state.squad = state.squad.filter(x => x.id !== pl.id);
+        out.push({ pl, reason: 'loaned' });
+      }
+    }
+    for (const o of out) {
+      const relevant = o.pl.pos === p.pos || o.pl.isCaptain || o.pl.ovr >= club.strength + 3 || o.pl.isCloseAlly;
+      if (!relevant) continue;
+      const txt = o.reason === 'retire' ? `${o.pl.name} (${o.pl.age}) futbolu bıraktı.`
+        : o.reason === 'sold' ? `${o.pl.name} (OVR ${o.pl.ovr}) ${o.dest}'a satıldı.`
+        : o.reason === 'released' ? `${o.pl.name}'in sözleşmesi yenilenmedi.`
+        : `${o.pl.name} kiralık gönderildi.`;
+      addFeed(state, { title: o.pl.pos === p.pos ? `Mevki Rakibin Ayrıldı: ${o.pl.name}` : `Kadrodan Ayrılık: ${o.pl.name}`, body: txt + (o.pl.pos === p.pos ? ' Mevkinde bir rakibin eksildi.' : ''), tone: o.pl.pos === p.pos ? 'positive' : 'neutral' });
+    }
+    if (state.squad.length && !state.squad.some(x => x.isCaptain)) {
+      const cap = state.squad.slice().sort((a, b) => (b.age + b.ovr * 0.5) - (a.age + a.ovr * 0.5))[0];
+      cap.isCaptain = true;
+    }
+    return out;
+  }
+
+  function squadArrivals(state, club, winter) {
+    const p = state.player;
+    const fin = state.world.clubs[club.id]?.f || 2;
+    let budgetSlots = winter ? randInt(0, 2) : randInt(2, 5) + (fin >= 4 ? 1 : 0);
+    const targets = Object.keys(SQUAD_TARGET).map(pos => ({ pos, gap: SQUAD_TARGET[pos] - state.squad.filter(x => x.pos === pos).length })).filter(x => x.gap > 0).sort((a, b) => b.gap - a.gap);
+    for (const t of targets) {
+      for (let i = 0; i < t.gap; i++) {
+        const youth = !winter && Math.random() < 0.3;
+        if (!youth && budgetSlots <= 0) continue;
+        if (!youth) budgetSlots--;
+        const pl = youth
+          ? makeSquadPlayer(club, t.pos, clamp(club.strength - randInt(6, 11), 45, 84), randInt(17, 18), 'youth')
+          : makeSquadPlayer(club, t.pos, clamp(club.strength + randInt(-4, 3), 46, 91), randInt(21, 30), 'transfer', getClubMeta(pick(Object.keys(state.world.clubs))).name);
+        pl.joinedSeason = state.season;
+        state.squad.push(pl);
+        announceArrival(state, pl, youth ? 'youth' : 'transfer');
+      }
+    }
+    // Ambitious clubs sign competition for your spot even when the position is covered
+    const myPos = p.pos;
+    const mates = availableMates(state, myPos).sort((a, b) => b.ovr - a.ovr);
+    const iAmStarter = mates.filter(m => m.ovr > p.ovr).length < (SLOT_COUNT[myPos] || 1);
+    const chance = (winter ? 0.08 : 0.26) * (fin >= 4 ? 1.4 : fin <= 2 ? 0.6 : 1) * (iAmStarter && p.ovr < club.strength + 3 ? 1.3 : 0.7);
+    if (budgetSlots > 0 && Math.random() < chance) {
+      const lvl = Math.max(p.ovr - 1, club.strength) + randInt(0, 3);
+      const pl = makeSquadPlayer(club, myPos, clamp(lvl, 46, 92), randInt(22, 29), 'transfer', getClubMeta(pick(Object.keys(state.world.clubs))).name);
+      pl.joinedSeason = state.season;
+      state.squad.push(pl);
+      announceArrival(state, pl, 'transfer');
+    }
+  }
+
+  // Season change (player mode): ageing, development, contracts, departures, arrivals, squad level follows the club
+  function evolveSquadSeason(state) {
+    if (state.mode !== 'player' || !state.squad?.length) return;
+    const club = getCurrentClub(state);
+    for (const pl of state.squad) {
+      pl.age += 1;
+      pl.contractYears = (pl.contractYears || 1) - 1;
+      pl.inj = 0; pl.fav = 0;
+      const toPot = (pl.potential || pl.ovr) - pl.ovr;
+      if (pl.age <= 23) pl.ovr += clamp(Math.round(toPot * rand(0.25, 0.5)), 0, 5);
+      else if (pl.age <= 29) pl.ovr += toPot > 0 ? randInt(0, 1) : randInt(-1, 0);
+      else if (pl.age <= 32) pl.ovr -= randInt(0, 2);
+      else pl.ovr -= randInt(1, 3);
+      pl.ovr = clamp(pl.ovr, 42, 94);
+      pl.value = estimateMarketValue(pl.ovr, pl.age, club.tier, club.country);
+      pl.apps = 0; pl.goals = 0; pl.assists = 0;
+    }
+    squadDepartures(state, club, false);
+    squadArrivals(state, club, false);
+    // The squad's level follows the club's strength (promotion, money, drift)
+    const top = state.squad.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 14);
+    const mean = top.reduce((s, x) => s + x.ovr, 0) / Math.max(1, top.length);
+    const shift = Math.round((club.strength - mean) * 0.7);
+    if (shift) state.squad.forEach(x => { x.ovr = clamp(x.ovr + shift, 42, 94); });
+  }
+
+  function evolveSquadWinter(state) {
+    if (state.mode !== 'player' || !state.squad?.length) return;
+    const club = getCurrentClub(state);
+    squadDepartures(state, club, true);
+    squadArrivals(state, club, true);
+  }
+
+  // Weekly: knocks and injuries in the squad. Your direct rival getting hurt is your chance.
+  function tickSquadInjuries(state, matchWeek) {
+    if (state.mode !== 'player' || !state.squad?.length) return;
+    const p = state.player;
+    const myPos = userDepthPos(state);
+    const ahead = availableMates(state, myPos).filter(m => mateRating(m) > p.ovr);
+    for (const pl of state.squad) {
+      if (pl.inj > 0) {
+        pl.inj--;
+        if (pl.inj === 0 && pl.pos === myPos && pl.ovr > p.ovr && pl.injLong) addFeed(state, { title: `Rakibin Döndü: ${pl.name}`, body: `${pl.name} sakatlığını atlattı ve yeniden forma için hazır.`, tone: 'neutral' });
+        if (pl.inj === 0) pl.injLong = false;
+        continue;
+      }
+      if (!matchWeek) continue;
+      const ch = 0.011 * (pl.age >= 31 ? 1.3 : 1);
+      if (Math.random() < ch) {
+        const r = Math.random();
+        pl.inj = r < 0.55 ? randInt(1, 2) : r < 0.85 ? randInt(3, 6) : randInt(8, 20);
+        pl.injLong = pl.inj >= 3;
+        if (pl.inj >= 2 && ahead.some(a => a.id === pl.id)) {
+          addFeed(state, { title: `Fırsat: ${pl.name} Sakatlandı`, body: `Mevkinde senden önde olan ${pl.name} ${pl.inj} hafta yok. Forma şansın arttı.`, tone: 'positive' });
+        }
+      }
+    }
+  }
+
+  // A new coach has his own favourites
+  function reshuffleCoachFavourites(state) {
+    if (!state.squad?.length) return;
+    state.squad.forEach(x => { x.fav = 0; });
+    shuffle(state.squad.slice()).slice(0, 4).forEach(x => { x.fav = pick([2, 3, -2]); });
   }
 
   /* -------------------- POSITIONS & COACH ROLES (V6.7) --------------------
@@ -2006,8 +2364,8 @@
       if (pos !== p.pos && fam < 6) continue;
       const eff = posOvr(p, pos);
       const slots = SLOT_COUNT[pos] || 1;
-      const mates = (state.squad || []).filter(x => x.pos === pos).sort((a, b) => b.ovr - a.ovr);
-      const rivalOvr = mates.length >= slots ? mates[slots - 1].ovr : club.strength - 8;
+      const mates = availableMates(state, pos).sort((a, b) => mateRating(b) - mateRating(a));
+      const rivalOvr = mates.length >= slots ? mateRating(mates[slots - 1]) : club.strength - 8;
       let margin = eff - rivalOvr + (pos === p.pos ? 2.5 : 0) + (tactic.favoredPos.includes(pos) ? 1 : 0) - (fam < 10 ? 1.5 : 0);
       if (mates.length < slots) margin += 3; // the squad is short there
       if (pos !== p.pos) margin += clamp(((p.posTrial || {})[pos] || 0) * 0.8, -3, 3); // how you did when he tried you there
@@ -2294,6 +2652,23 @@
     const mpos = plan.pos;
     const effOvr = plan.ovr;
 
+    if (role === 'suspended') {
+      p.suspension = Math.max(0, (p.suspension || 0) - 1);
+      p.fatigue = clamp(p.fatigue - 9, 5, 95);
+      p.sharpness = clamp((p.sharpness ?? 70) - 5, 20, 100);
+      const detail = buildMatchDetail(state, res, { role: 'suspended' });
+      attachUserPerformance(state, detail, null);
+      pushSeasonLog(state, res, { role: 'suspended', min: 0, g: 0, a: 0, r: null });
+      state.lastMatch = {
+        week: state.week, compName: res.compName, homeId: res.homeId, awayId: res.awayId,
+        hg: res.hg, ag: res.ag, played: false, role: 'suspended', minutes: 0,
+        reason: 'Cezalıydın',
+        note: p.suspension > 0 ? `Cezan sürüyor: ${p.suspension} maç daha yoksun.` : 'Cezan bitti, gelecek maçta seçilebilirsin.',
+        events: goalEventsFromDetail(state, detail), detail
+      };
+      return;
+    }
+
     if (role === 'squad_out') {
       p.fatigue = clamp(p.fatigue - 9, 5, 95);
       p.sharpness = clamp((p.sharpness ?? 70) - 7, 20, 100);
@@ -2385,14 +2760,10 @@
     if (projFatigue > 84) injChance *= 2.2;
     if (state.life.staff.physio) injChance *= 0.68;
     if (p.age >= 31) injChance *= 1.3;
+    injChance *= injuryRiskFactor(state);
     let injOccurred = null, injuryMin = null;
     if (Math.random() < injChance) {
-      const r = Math.random();
-      const pool = r > 0.90 ? D.INJURIES.filter(i => i.severity === 'severe')
-        : r > 0.72 ? D.INJURIES.filter(i => i.severity === 'serious')
-        : r > 0.45 ? D.INJURIES.filter(i => i.severity === 'moderate')
-        : D.INJURIES.filter(i => i.severity === 'minor');
-      injOccurred = pick(pool);
+      injOccurred = rollInjury(state);
       injuryMin = randBetween(onMin + 3, Math.max(onMin + 3, windowEnd() - 1));
       if (injuryMin < windowEnd() && injuryMin <= 89) {
         offMin = injuryMin; offReason = 'injury';
@@ -2429,7 +2800,13 @@
     // Out of position / the coach's role: unfamiliar spots and poor role fit cost a little
     const posMod = plan.natural ? 0 : -(20 - (plan.fam ?? 20)) * 0.02;
     const roleMod = plan.role ? clamp((plan.role.stars - 3) * 0.05, -0.1, 0.1) : 0;
-    const raw = 6.35 + winBonus * (0.4 + 0.6 * minF) + contribBonus + sharpMod + tacFitMod + levelMod + posMod + roleMod + shockPen - red * 1.3 + rand(-0.65, 0.65);
+    ensureTraits(p);
+    const big = isBigMatch(state, res, club, opp);
+    if (big) p.traitCounters.big++;
+    const bigMod = big ? (p.traits.bigMatch - 65) * 0.012 : 0;
+    const consF = clamp(1.25 - p.traits.consistency / 200, 0.78, 1.06);
+    const adaptMod = -adaptPenalty(p) * 0.45;
+    const raw = 6.35 + winBonus * (0.4 + 0.6 * minF) + contribBonus + sharpMod + tacFitMod + levelMod + posMod + roleMod + bigMod + adaptMod + shockPen - red * 1.3 + rand(-0.65, 0.65) * consF;
     const rating = clamp(Number((6.4 + (raw - 6.4) * clamp(minF + 0.25, 0.45, 1) + (pGoals + pAssists) * 0.25 * (1 - Math.min(1, minF))).toFixed(1)), 4.5, 9.8);
 
     const sheet = attachUserPerformance(state, detail, rating);
@@ -2440,6 +2817,7 @@
     st.apps++;
     if (role === 'start') st.starts++; else st.subApps++;
     st.minutes += minutes;
+    applyMatchBonuses(state, true, pGoals, pAssists, concededWhileOn === 0 && minutes >= 60 && ['GK', 'CB', 'FB', 'CDM'].includes(mpos));
     st.posApps = st.posApps || {};
     st.posApps[mpos] = (st.posApps[mpos] || 0) + 1;
     if (!plan.natural) {
@@ -2460,6 +2838,7 @@
     st.ratingCount++;
     st.yellow += yellow;
     st.red += red;
+    applyCardSuspension(state, yellow, red, !!(yellowMin !== null && redMin !== null && yellowMin < redMin));
     if (motm) st.motm++;
     st.shots += sheet.shots;
     st.shotsOnTarget += sheet.onTarget;
@@ -2493,7 +2872,7 @@
     p.fatigue = clamp(p.fatigue + realGain, 5, 96);
     p.sharpness = clamp((p.sharpness ?? 70) + Math.round(2 + 4 * minF), 20, 100);
     p.tacticalFit = clamp((p.tacticalFit ?? 68) + (role === 'start' ? 3 : 2), 25, 100);
-    const impact = 0.5 + 0.5 * minF;
+    const impact = (0.5 + 0.5 * minF) * (p.newCoach && p.newCoach.weeks > 0 ? 1.7 : 1);
     p.form = clamp(Math.round(p.form + (rating - 6.6) * 4.2 * impact), 25, 98);
     p.trust = clamp(Math.round(p.trust + (rating - 6.55) * 3.0 * impact - red * 8 + (role === 'sub' && rating >= 7.3 ? 2 : 0)), 15, 99);
     p.fans = clamp(Math.round(p.fans + (rating - 6.6) * 2.4 * impact + pGoals * 1.6), 15, 99);
@@ -2745,7 +3124,7 @@
     else weekF = 0.85;                               // training week without a match
     const club = getCurrentClub(state);
     const clubF = 0.88 + clamp((club.strength - 55) * 0.008, 0, 0.27);
-    const detF = 1 + ((p.fmAttrs.determination || 10) - 10) * 0.025;
+    const detF = (1 + ((p.fmAttrs.determination || 10) - 10) * 0.025) * (1 + ((p.traits?.professionalism ?? 65) - 65) * 0.004);
     const intensity = D.TRAINING_INTENSITIES.find(t => t.id === p.trainingIntensity) || D.TRAINING_INTENSITIES[1];
     const staffF = (state.life.staff.fitness ? 1.08 : 1) * (state.life.staff.nutrition ? 1.04 : 1);
     const rel = roleRelevance(p);
@@ -2803,6 +3182,11 @@
     ensureDev(p);
     p.ovrHistory.push({ season: getSeasonLabel(state), age: p.age, from: p.devSeason.ovr, to: p.ovr, club: getCurrentClub(state).short || getCurrentClub(state).name });
     if (p.ovrHistory.length > 25) p.ovrHistory.shift();
+    p.valueHistory = p.valueHistory || [];
+    const ss = p.seasonStats || {};
+    p.valueHistory.push({ season: getSeasonLabel(state), age: p.age, ovr: p.ovr, value: Math.round(p.value || 0), apps: ss.apps || 0, goals: ss.goals || 0, assists: ss.assists || 0, rating: ss.ratingCount ? Number((ss.ratingSum / ss.ratingCount).toFixed(2)) : 0, club: getCurrentClub(state).short || getCurrentClub(state).name });
+    if (p.valueHistory.length > 30) p.valueHistory.shift();
+    if (p.traits && !(p.traitsKnown || {}).professionalism) revealTrait(state, 'professionalism', 'İlk tam sezonunun ardından antrenman, beslenme ve dinlenme verilerin değerlendirildi.');
   }
   function openDevSeason(p) {
     if (!p || !p.fmAttrs) return;
@@ -2816,12 +3200,24 @@
     p.injuryWeeksLeft = Math.max(p.injuryWeeksLeft, injuryObj.weeks);
     p.injuryName = injuryObj.name;
     p.seasonStats.injuryWeeks += injuryObj.weeks;
+    const part = injuryPart(injuryObj.name);
+    p.injuryTotal = Math.max(p.injuryWeeksLeft, injuryObj.weeks);
+    p.injuryPart = part;
     p.injuryHistory.unshift({
       season: getSeasonLabel(state),
       name: injuryObj.name,
       weeks: injuryObj.weeks,
+      part, recur: !!injuryObj.recur,
       club: getCurrentClub(state).name
     });
+    if (p.injuryHistory.length > 30) p.injuryHistory.length = 30;
+    if (injuryObj.recur) addFeed(state, { title: `Sakatlık Nüksetti: ${part}`, body: `${part} bölgendeki eski sakatlık tekrarladı (${injuryObj.name}, ${injuryObj.weeks} hafta). Sağlık ekibi bu bölgeye özel önleyici program hazırlıyor.`, tone: 'negative' });
+    // Severe knee injuries leave a mark on explosiveness for good
+    if (p.fmAttrs && (injuryObj.severity === 'severe' || (injuryObj.severity === 'serious' && Math.random() < 0.4))) {
+      const hit = injuryObj.severity === 'severe' ? (p.age >= 28 ? 2 : 1) : 1;
+      for (const k of injuryObj.severity === 'severe' ? ['pace', 'acceleration', 'agility'] : ['acceleration']) p.fmAttrs[k] = clamp((p.fmAttrs[k] || 10) - hit, 2, 20);
+      addFeed(state, { title: 'Kalıcı İz', body: `${injuryObj.name} patlayıcılığında kalıcı iz bıraktı: ${injuryObj.severity === 'severe' ? 'Hız, Hızlanma ve Çeviklik' : 'Hızlanma'} ${hit} puan düştü.`, tone: 'negative' });
+    }
     if (injuryObj.ovrHit > 0) {
       p.attrs.pace = clamp(p.attrs.pace - injuryObj.ovrHit, 38, 95);
       p.attrs.physical = clamp(p.attrs.physical - Math.ceil(injuryObj.ovrHit / 2), 38, 95);
@@ -2842,6 +3238,8 @@
     dyn.mc = state.season;
     if (clubId === state.clubId) emitSignal(state, 'newCoach', { oldName, name: dyn.m.name, tactic: newTac.name });
     if (state.mode === 'player' && clubId === state.clubId) {
+      reshuffleCoachFavourites(state);
+      state.player.newCoach = { weeks: 6, name: dyn.m.name, trust0: null };
       const fits = newTac.favoredPos.includes(state.player.pos);
       state.player.trust = clamp(fits ? 58 : 42, 20, 85);
       state.player.tacticalFit = clamp((state.player.tacticalFit ?? 68) - 15, 25, 100);
@@ -2904,6 +3302,7 @@
       notes.push('ŞAMPİYON');
       state.trophies.push({ name: `${groupLabel(league, club.group)} Şampiyonluğu`, season: sLabel, club: club.name, type: 'league' });
       state.reputation = clamp(state.reputation + (club.tier === 1 ? 12 : 7), 10, 99);
+      if (state.mode === 'player') seasonEndContractBonuses(state, true);
     }
     if (wentUp) {
       notes.push(viaPlayoff ? 'Play-Off ile Terfi' : 'Üst Lige Terfi');
@@ -2992,6 +3391,9 @@
       });
     }
 
+    // The rest of the football world: Ballon d'Or / Golden Shoe races
+    try { runWorldAwards(state); } catch (e) { console.warn('world awards', e); }
+
     // Annual Finance Settlement
     const grossSalary = state.mode === 'player' ? state.player.salary : state.manager.salary;
     const agent = D.AGENTS.find(a => a.id === state.life.agentId) || D.AGENTS[0];
@@ -3021,6 +3423,123 @@
     });
   }
 
+  /* -------------------- NATIONAL TEAM WINDOWS (V6.8): Sep / Oct / Nov / Mar -------------------- */
+  const INTL_WINDOWS = { 9: 'Eylül', 13: 'Ekim', 17: 'Kasım', 31: 'Mart' };
+  function natThreshold(nat) { return nat.ovr >= 84 ? 76 : nat.ovr >= 81 ? 73 : nat.ovr >= 78 ? 70 : nat.ovr >= 75 ? 67 : 64; }
+
+  function intlCompetitionLabel(state, nat, idx) {
+    const endYear = state.season + 1;
+    const autumn = state.week < 23;
+    const tY = endYear % 2 === 0 ? endYear : endYear + 1;
+    const big = tY % 4 === 2 ? 'Dünya Kupası' : nat.conf === 'UEFA' ? 'Avrupa Şampiyonası' : nat.conf === 'CONMEBOL' ? 'Copa América' : nat.conf === 'AFC' ? 'Asya Kupası' : nat.conf === 'CAF' ? 'Afrika Uluslar Kupası' : 'Kıta Kupası';
+    if (idx === 1 && Math.random() < 0.3) return 'Hazırlık Maçı';
+    if (endYear % 2 === 1 && autumn) return nat.conf === 'UEFA' ? 'UEFA Uluslar Ligi' : 'Hazırlık Maçı';
+    return `${big} ${tY} Elemeleri`;
+  }
+
+  function runIntlWindow(state) {
+    const p = state.player;
+    if (state.mode !== 'player' || !p || state.retired) return;
+    const month = INTL_WINDOWS[state.week];
+    if (!month) return;
+    const nat = D.BIRTH_NATIONS[state.nationality] || D.BIRTH_NATIONS.TR;
+    p.intl = p.intl || { streak: 0, missed: 0, log: [] };
+    if (p.intlRetired) return;
+    const thr = natThreshold(nat);
+    const club = getCurrentClub(state);
+    const share = getMinutesShare(state);
+    const coeff = D.COUNTRIES[club.country]?.uefaCoeff || 0.95;
+    const caps = p.careerTotals.intlCaps || 0;
+    let prob = 0.45 + (p.ovr - thr) * 0.11 + (p.form - 60) * 0.008 + (share - 0.55) * 0.7
+      + (club.tier === 1 ? (coeff - 1) * 0.25 : -0.12 * (club.tier - 1)) + (caps >= 10 ? 0.08 : 0) + (p.intl.streak >= 3 ? 0.08 : 0);
+    if (share < 0.25 && (p.seasonStats.apps + p.seasonStats.benchApps + (p.seasonStats.squadOut || 0)) >= 4) prob *= 0.3;
+    if (p.age <= 20) prob -= 0.08;
+    prob = clamp(prob, 0, 0.97);
+    const called = Math.random() < prob;
+    if (p.injuryWeeksLeft > 0 || (p.suspension || 0) > 0) {
+      if (called) addFeed(state, { title: `${nat.flag} Milli Takım: Sakatlık Engeli`, body: `${month} milli arasında kadroya alınacaktın ama sakatlığın nedeniyle davet edilmedin.`, tone: 'neutral' });
+      p.intl.streak = 0;
+      return;
+    }
+    if (!called) {
+      p.intl.missed++;
+      if (p.intl.streak >= 2) {
+        const why = share < 0.35 ? 'kulübünde yeterli süre bulamaman' : p.form < 55 ? 'düşük formun' : 'mevkindeki rekabet';
+        addFeed(state, { title: `${nat.flag} Milli Takım Kadrosuna Alınmadın`, body: `Milli takım teknik direktörü ${month} arası için açıkladığı kadroda sana yer vermedi. Gerekçe: ${why}.`, tone: 'negative' });
+      }
+      p.intl.streak = 0;
+      if (p.natCaptain && p.intl.missed >= 3) { p.natCaptain = false; addFeed(state, { title: 'Milli Takım Kaptanlığı Devredildi', body: 'Uzun süredir kadroda olmadığın için milli takımın kaptanlık bandı başka bir isme verildi.', tone: 'neutral' }); }
+      return;
+    }
+    p.intl.missed = 0;
+    p.intl.streak++;
+    const lines = [];
+    let gTot = 0, played = 0;
+    for (let i = 0; i < 2; i++) {
+      const comp = intlCompetitionLabel(state, nat, i);
+      const pool = D.NATIONAL_TEAMS.filter(t => t.code !== nat.code && (comp === 'Hazırlık Maçı' ? true : t.conf === nat.conf));
+      const opp = pick(pool.length ? pool : D.NATIONAL_TEAMS.filter(t => t.code !== nat.code));
+      const startP = clamp(0.3 + (p.ovr - thr) * 0.1 + (caps >= 15 ? 0.15 : 0) + (p.natCaptain ? 0.3 : 0), 0.05, 0.96);
+      const role = Math.random() < startP ? 'start' : Math.random() < 0.55 ? 'sub' : 'bench';
+      const diff = (nat.ovr - opp.ovr) + (role !== 'bench' ? clamp((p.ovr - nat.ovr) * 0.15, -1, 2) : 0);
+      const gf = poissonSample(clamp(1.3 + diff * 0.09, 0.2, 3.5));
+      const ga = poissonSample(clamp(1.1 - diff * 0.08, 0.15, 3.2));
+      let g = 0, mins = 0;
+      if (role !== 'bench') {
+        mins = role === 'start' ? randInt(62, 90) : randInt(10, 30);
+        const gShare = ({ ST: 0.4, W: 0.25, CAM: 0.25, CM: 0.12, CDM: 0.06 })[p.pos] || 0.04;
+        for (let k = 0; k < gf; k++) if (Math.random() < gShare * (mins / 90)) g++;
+        played++;
+        gTot += g;
+        p.careerTotals.intlCaps = (p.careerTotals.intlCaps || 0) + 1;
+        p.careerTotals.intlGoals = (p.careerTotals.intlGoals || 0) + g;
+        p.fatigue = clamp(p.fatigue + (role === 'start' ? 5 : 2), 5, 96);
+        if ((p.careerTotals.intlCaps || 0) === 1) {
+          addFeed(state, { title: `${nat.flag} A MİLLİ TAKIMDA İLK MAÇ!`, body: `${opp.flag} ${opp.name} karşısında (${comp}) A Milli Takım formasıyla ilk kez sahaya çıktın${g ? ` ve ${g} gol attın!` : '.'} Hayalin gerçek oldu.`, tone: 'milestone' });
+          p.mediaRep = clamp((p.mediaRep || 50) + 4, 10, 99);
+        }
+        if (Math.random() < 0.012 * (mins / 90)) {
+          const inj = pick(D.INJURIES.filter(x => x.severity !== 'severe'));
+          applyInjury(state, inj);
+          lines.push(`Milli maçta sakatlandın: ${inj.name}`);
+        }
+      }
+      const res = gf > ga ? 'G' : gf === ga ? 'B' : 'M';
+      p.intl.log.unshift({ season: getSeasonLabel(state), month, comp, opp: opp.name, flag: opp.flag, sc: `${gf}-${ga}`, res, role, g, mins });
+      lines.push(`${comp}: ${nat.name} ${gf}-${ga} ${opp.flag} ${opp.name} — ${role === 'start' ? `ilk 11 (${mins} dk)` : role === 'sub' ? `oyuna girdin (${mins} dk)` : 'kulübede kaldın'}${g ? `, ${g} gol` : ''}`);
+    }
+    if (p.intl.log.length > 40) p.intl.log.length = 40;
+    // Captain's armband for senior regulars
+    const capsNow = p.careerTotals.intlCaps || 0;
+    if (!p.natCaptain && capsNow >= 30 && p.age >= 26 && p.ovr >= thr + 5 && Math.random() < 0.18) {
+      p.natCaptain = true;
+      lines.push('Milli takım teknik direktörü sana kaptanlık bandını verdi!');
+    }
+    p.isNationalRegular = p.intl.streak >= 3;
+    addFeed(state, {
+      title: `${nat.flag} Milli Ara (${month}): ${played} maç${gTot ? `, ${gTot} gol` : ''}`,
+      body: lines.join('\n') + `\nToplam: ${capsNow} milli maç, ${p.careerTotals.intlGoals || 0} gol${p.natCaptain ? ' · Kaptan' : ''}.`,
+      tone: gTot ? 'positive' : 'neutral'
+    });
+  }
+
+  function setInternationalRetirement(state, on) {
+    const p = state.player;
+    if (!p || state.mode !== 'player') return { error: 'Sadece oyuncu modunda.' };
+    if (on) {
+      if (p.age < 28) return { error: 'Milli takımı bırakmak için en az 28 yaşında olmalısın.' };
+      if (!(p.careerTotals.intlCaps > 0)) return { error: 'Henüz milli formayı giymedin.' };
+      p.intlRetired = true; p.natCaptain = false; p.isNationalRegular = false;
+      addFeed(state, { title: 'Milli Takıma Veda', body: `${p.careerTotals.intlCaps} maç ve ${p.careerTotals.intlGoals || 0} golün ardından milli takım kariyerini noktaladın. Artık milli aralarda kulübünde dinleneceksin.`, tone: 'milestone' });
+    } else {
+      if (!p.intlRetired) return { error: 'Zaten milli takıma açıksın.' };
+      p.intlRetired = false;
+      addFeed(state, { title: 'Milli Takıma Dönüş Kapısı', body: 'Milli takım kararından döndün: teknik direktör seni yeniden değerlendirecek.', tone: 'neutral' });
+    }
+    saveToSlot(state);
+    return { ok: true };
+  }
+
   function runInternationalTournament(state, year) {
     const isWorldCup = (year - 2026) % 4 === 0;
     const userNat = D.BIRTH_NATIONS[state.nationality] || D.BIRTH_NATIONS.TR;
@@ -3037,8 +3556,9 @@
     let calledUp = false;
     let userBonus = 0;
     if (state.mode === 'player') {
-      const threshold = userNat.ovr >= 84 ? 76 : userNat.ovr >= 78 ? 71 : 65;
-      calledUp = state.player.ovr >= threshold && !state.player.nationalPenalty && state.player.form >= 46;
+      const threshold = natThreshold(userNat);
+      const regularBonus = state.player.isNationalRegular ? 2 : 0;
+      calledUp = !state.player.intlRetired && state.player.ovr + regularBonus >= threshold && !state.player.nationalPenalty && state.player.form >= 46;
       if (calledUp) {
         state.player.isNationalRegular = true;
         userBonus = clamp((state.player.ovr - 73) * 0.15, -1, 2.5);
@@ -3293,7 +3813,9 @@
     if (state.retired) return;
 
     applySeasonStrengthDrift(state);
+    const tierBefore = getCurrentClub(state).tier;
     processPromotionsAndRelegations(state);
+    if (state.mode === 'player') applyRelegationClause(state, tierBefore);
 
     state.season += 1;
     state.week = 1;
@@ -3324,6 +3846,7 @@
       openDevSeason(p);
       const cc = getCurrentClub(state);
       p.value = userMarketValue(state);
+      evolveSquadSeason(state);
     } else {
       state.manager.age += 1;
       if (state.manager.contractFresh) state.manager.contractFresh = false;
@@ -3852,7 +4375,8 @@
     p.clubHistory.push({
       clubId: sp.clubId, name: meta.name, from: sp.from, to: state.season,
       apps, goals: (p.careerTotals.goals || 0) - sp.goals0, assists: (p.careerTotals.assists || 0) - sp.assists0,
-      good: sp.forceGood !== undefined ? sp.forceGood : sp.clubId === state.clubId ? spellGoodTerms(p) : sp.good, how: sp.loan ? 'loan' : how, rival: !!sp.rival
+      good: sp.forceGood !== undefined ? sp.forceGood : sp.clubId === state.clubId ? spellGoodTerms(p) : sp.good, how: sp.loan ? 'loan' : how, rival: !!sp.rival,
+      fee: sp.fee || 0, joinHow: sp.how || null, fromClub: sp.fromClub || null
     });
     if (p.clubHistory.length > 20) p.clubHistory.shift();
     p.spell = null;
@@ -3918,9 +4442,21 @@
         o.interestNote = `${o.interestNote} Sözleşmen bu sezon bittiği için bonservissiz ön sözleşme öneriyorlar: sezon sonunda bedelsiz katılırsın.`;
         continue;
       }
+      // Broken promise / relegation clause: the club cannot stand in your way
+      if (p.freeToLeave && p.freeToLeave.season >= state.season - 1) {
+        o.transferFee = p.freeToLeave.free ? 0 : Math.round(o.transferFee * 0.7 / 5000) * 5000;
+        continue;
+      }
       // Your club decides whether to sell a key player under a long contract
+      const clause = p.contract && p.contract.releaseClause;
+      const canClause = clause && clubMaxFee(state, club.id) >= clause;
       const key = !p.loan && p.contractYears >= 2 && (p.trust ?? 50) >= 66 && getMinutesShare(state) >= 0.6;
       if (!key || o.tag === 'petro') continue;
+      if (canClause && o.transferFee * 1.5 >= clause) {
+        o.transferFee = clause; o.tag = 'clause';
+        o.interestNote = `${o.interestNote} ${cur.name} satmak istemedi ama ${o.clubName} serbest kalma bedelini (${formatEuro(clause)}) yatırmaya hazır — kulübün engel olamaz.`;
+        continue;
+      }
       const rival = isRivalMove(cur.id, club.id);
       const sameLeagueRival = club.country === cur.country && club.tier === cur.tier && club.strength <= cur.strength + 3;
       if (!rival && !sameLeagueRival && club.strength > cur.strength + 4) continue; // a clear step up: they let you go
@@ -4155,7 +4691,7 @@
       const targetCount = clamp(Math.round(interest + rand(-0.5, 0.5)), 0, windowType === 'summer' ? 3 : 1);
 
       // Special channels: a former club calling you back, Saudi / MLS money
-      const special = [formerClubOffer(state, windowType, ctx), richLeagueOffer(state, windowType, ctx)].filter(Boolean);
+      const special = [homeComingOffer(state, windowType), formerClubOffer(state, windowType, ctx), richLeagueOffer(state, windowType, ctx)].filter(Boolean);
       const taken = new Set(special.map(o => o.clubId));
       for (const pickd of weightedSample(scored.filter(x => !taken.has(x.id)), targetCount)) {
         const target = getClub(state, pickd.id);
@@ -4166,6 +4702,18 @@
         offers.push(offer);
       }
       offers.push(...special.slice(0, windowType === 'summer' ? 2 : 1));
+      // A rich club simply pays your release clause
+      const rc = p.contract && p.contract.releaseClause;
+      if (rc && !onLoan && windowType === 'summer' && ctx.avg >= 7.15) {
+        const payers = scored.filter(x => { const c = getClub(state, x.id); return c.strength >= curClub.strength + 5 && clubMaxFee(state, x.id) >= rc && !offers.some(o => o.clubId === x.id); });
+        if (payers.length && Math.random() < clamp(0.12 + (ctx.avg - 7.15) * 0.6, 0, 0.45)) {
+          const t = getClub(state, pick(payers.slice(0, 5)).id);
+          const off = buildPlayerOffer(state, t, false, false);
+          off.transferFee = rc; off.tag = 'clause';
+          off.interestNote = `${t.name} serbest kalma bedelini (${formatEuro(rc)}) yatırmaya hazır. Bu madde yüzünden kulübün pazarlık bile yapamaz; karar tamamen senin.`;
+          offers.push(off);
+        }
+      }
       applyMarketRealism(state, offers, windowType, ctx);
     } else {
       const m = state.manager;
@@ -4213,6 +4761,105 @@
     return offers;
   }
 
+  /* -------------------- CONTRACT CLAUSES (V6.8) -------------------- */
+  const CLAUSE_COUNTRIES = { ES: 1, PT: 1 }; // release clause is mandatory by law / custom
+  const PROMISE_LABEL = { first: 'İlk 11 garantisi', rotation: 'Rotasyon garantisi' };
+
+  function buildClauses(state, targetClub, starterChance, isLoan, annualSalary, transferFee) {
+    if (isLoan) return {};
+    const p = state.player;
+    const c = {};
+    const val = Math.max(p.value || 0, 250000);
+    if (CLAUSE_COUNTRIES[targetClub.country] || Math.random() < 0.42) {
+      const mult = targetClub.strength >= 84 ? rand(3.2, 5.5) : targetClub.strength >= 76 ? rand(2.4, 4) : rand(1.6, 2.8);
+      c.releaseClause = Math.round(Math.max(val * mult, (transferFee || 0) * 1.5) / 50000) * 50000;
+    }
+    if (starterChance >= 72 && Math.random() < 0.6) c.promise = 'first';
+    else if (starterChance >= 45 && Math.random() < 0.45) c.promise = 'rotation';
+    c.appBonus = Math.round(annualSalary * rand(0.004, 0.011) / 100) * 100;
+    if (['ST', 'W', 'CAM', 'CM'].includes(p.pos)) c.gaBonus = Math.round(annualSalary * rand(0.006, 0.018) / 100) * 100;
+    else c.csBonus = Math.round(annualSalary * rand(0.005, 0.012) / 100) * 100;
+    c.titleBonus = Math.round(annualSalary * rand(0.08, 0.25) / 500) * 500;
+    if (targetClub.tier <= 2 && (state.world.clubs[targetClub.id]?.f || 2) <= 3 && Math.random() < 0.55) c.relegation = Math.random() < 0.5 ? 'release' : 'cut';
+    if ((p.age >= 29 || Math.random() < 0.3) && Math.random() < 0.55) c.autoExtendApps = pick([20, 25, 30]);
+    return c;
+  }
+
+  function clauseList(c) {
+    if (!c) return [];
+    const out = [];
+    if (c.releaseClause) out.push({ k: 'clause', t: `Serbest kalma bedeli ${formatEuro(c.releaseClause)}` });
+    if (c.promise) out.push({ k: 'promise', t: PROMISE_LABEL[c.promise] + (c.promiseBroken ? ' (çiğnendi)' : '') });
+    if (c.appBonus) out.push({ k: 'bonus', t: `Maç primi ${formatEuro(c.appBonus)}` });
+    if (c.gaBonus) out.push({ k: 'bonus', t: `Gol/asist primi ${formatEuro(c.gaBonus)}` });
+    if (c.csBonus) out.push({ k: 'bonus', t: `Gol yememe primi ${formatEuro(c.csBonus)}` });
+    if (c.titleBonus) out.push({ k: 'bonus', t: `Şampiyonluk primi ${formatEuro(c.titleBonus)}` });
+    if (c.relegation) out.push({ k: 'releg', t: c.relegation === 'release' ? 'Küme düşerse serbest' : 'Küme düşerse maaş %30 düşer' });
+    if (c.autoExtendApps) out.push({ k: 'ext', t: `${c.autoExtendApps} maçta +1 yıl otomatik uzama${c.extended ? ' (devrede)' : ''}` });
+    return out;
+  }
+
+  // Called after every played match
+  function applyMatchBonuses(state, played, goals, assists, cleanSheet) {
+    const p = state.player, c = p.contract;
+    if (!c || !played) return;
+    let b = c.appBonus || 0;
+    if (c.gaBonus) b += c.gaBonus * (goals + assists);
+    if (c.csBonus && cleanSheet) b += c.csBonus;
+    if (b > 0) {
+      state.finance.cash += b;
+      p.seasonStats.bonusEarned = (p.seasonStats.bonusEarned || 0) + b;
+    }
+    const st = p.seasonStats;
+    if (c.autoExtendApps && st.apps === c.autoExtendApps && p.contractYears <= 1 && c.extended !== state.season) {
+      c.extended = state.season;
+      p.contractYears += 1;
+      addFeed(state, { title: 'Sözleşmen Otomatik Uzadı', body: `Bu sezon ${c.autoExtendApps}. maçına çıktın; sözleşmendeki madde gereği kontratın 1 yıl uzadı.`, tone: 'positive' });
+    }
+  }
+
+  // Playing-time promise: checked twice a season
+  function checkPromise(state) {
+    const p = state.player, c = p.contract;
+    if (!c || !c.promise || c.promiseBroken || state.mode !== 'player') return;
+    if (state.week !== 18 && state.week !== 36) return;
+    const st = p.seasonStats;
+    const avail = (st.apps || 0) + (st.benchApps || 0) + (st.squadOut || 0);
+    if (avail < 8) return;
+    const share = (st.starts || 0) / avail;
+    const need = c.promise === 'first' ? 0.5 : 0.25;
+    if (share < need) {
+      c.promiseBroken = true;
+      p.freeToLeave = { season: state.season, why: 'promise' };
+      addFeed(state, {
+        title: 'Süre Garantisi Çiğnendi',
+        body: `Sözleşmendeki "${PROMISE_LABEL[c.promise]}" maddesine rağmen maçların sadece %${Math.round(share * 100)}'ine ilk 11 başladın. Menajerin: "Artık kulüp önünde duramaz; transfer pencerelerinde ayrılık hakkın var ve bonservisin düşük tutulmak zorunda."`,
+        tone: 'warning'
+      });
+    }
+  }
+
+  // Season end: title bonus; relegation clause handled at promotions
+  function seasonEndContractBonuses(state, wonLeague) {
+    const p = state.player, c = p.contract;
+    if (!c || !c.titleBonus || !wonLeague) return;
+    state.finance.cash += c.titleBonus;
+    addFeed(state, { title: 'Şampiyonluk Primi', body: `Sözleşmendeki şampiyonluk primi hesabına yattı: ${formatEuroFull(c.titleBonus)}.`, tone: 'positive' });
+  }
+
+  function applyRelegationClause(state, tierBefore) {
+    const p = state.player, c = p.contract;
+    const club = getCurrentClub(state);
+    if (!c || !c.relegation || club.tier <= tierBefore || p.loan) return;
+    if (c.relegation === 'cut') {
+      p.salary = Math.round(p.salary * 0.7 / 500) * 500;
+      addFeed(state, { title: 'Küme Düşme Maddesi: Maaş İndirimi', body: `${club.name} küme düştü; sözleşmendeki madde gereği maaşın %30 azaldı (${formatEuroFull(p.salary)}/yıl).`, tone: 'negative' });
+    } else {
+      p.freeToLeave = { season: state.season, why: 'relegation', free: true };
+      addFeed(state, { title: 'Küme Düşme Maddesi: Serbestsin', body: `${club.name} küme düştü. Sözleşmendeki madde sayesinde bu yaz bonservissiz ayrılabilirsin; teklif yapan kulüpler bonservis ödemeyecek.`, tone: 'milestone' });
+    }
+  }
+
   function buildPlayerOffer(state, targetClub, isRenewal, isLoan) {
     const p = state.player;
     const curClub = getCurrentClub(state);
@@ -4233,7 +4880,7 @@
     const starterChance = clamp(Math.round(52 + (p.ovr - competitors[0].ovr) * 8 + (managerWants ? 14 : -8)), 10, 96);
     const roleLabel = starterChance >= 72 ? `Asıl ${D.POSITIONS[p.pos].name}` : starterChance >= 45 ? `Rotasyon ${D.POSITIONS[p.pos].name}` : `Yedek / Gelişim`;
 
-    const freeAgent = p.contractYears <= 1 && state.week >= 42;
+    const freeAgent = (p.contractYears <= 1 && state.week >= 42) || !!(p.freeToLeave && p.freeToLeave.free && p.freeToLeave.season >= state.season - 1);
     const transferFee = (isRenewal || freeAgent || isLoan) ? 0 : Math.round(p.value * rand(0.90, 1.28) / 5000) * 5000;
     const buyOptionFee = isLoan ? Math.round(p.value * 1.15 / 5000) * 5000 : 0;
     const salaryLevel = p.age <= 21 ? Math.min(Math.max(p.ovr, targetClub.strength - 2), p.ovr + 4) : p.age <= 23 ? Math.min(Math.max(p.ovr, targetClub.strength - 2), p.ovr + 6) : Math.max(p.ovr, targetClub.strength - 2);
@@ -4242,7 +4889,9 @@
     const sellOnPct = (!isRenewal && !freeAgent && !isLoan && curClub.tier >= 2) ? pick([10, 15, 20]) : 0;
 
     const targetLang = D.COUNTRIES[targetClub.country]?.lang || 'EN';
+    const clauses = buildClauses(state, targetClub, starterChance, isLoan, annualSalary, transferFee);
     return {
+      clauses,
       id: uid('off'), type: isRenewal ? 'renewal' : (isLoan ? 'loan' : 'transfer'),
       clubId: targetClub.id, clubName: targetClub.name, leagueName: targetClub.leagueName,
       country: targetClub.country, tier: targetClub.tier,
@@ -4345,15 +4994,22 @@
         emitSignal(state, 'newClub', { clubId: newClub.id, type: offer.type });
       }
       state.finance.cash += offer.signingBonus;
+      if (offer.type !== 'loan') p.contract = { ...(offer.clauses || {}), clubId: newClub.id, since: state.season };
+      if (offer.type !== 'renewal') p.freeToLeave = null;
       if (offer.type === 'renewal') { p.trust = clamp(p.trust + 10, 20, 99); p.fans = clamp(p.fans + 10, 20, 99); }
       else {
         p.trust = offer.startTrust; p.fans = offer.tag === 'former' ? 74 : offer.rivalMove ? 48 : 56; p.isCaptain = false; p.transferDemand = false;
         if (p.radar) delete p.radar[newClub.id];
         p.tacticalFit = clamp((p.tacticalFit ?? 68) - 20, 25, 100);
         p.justPromotedOrJumped = offer.upperLeagueShockWarning || (oldClub.tier - newClub.tier >= 2);
+        startAdaptation(state, oldClub, newClub);
+        p.newCoach = null;
         state.squad = buildRealClubSquad(newClub);
       }
-      if (offer.type !== 'renewal') ensureSpell(state);
+      if (offer.type !== 'renewal') {
+        ensureSpell(state);
+        if (p.spell) { p.spell.fee = offer.transferFee || 0; p.spell.how = offer.type; p.spell.fromClub = oldClub.name; }
+      }
       if (!silent) {
         addFeed(state, {
           title: offer.type === 'renewal' ? `Yeni Sözleşme: ${newClub.name}` : offer.type === 'loan' ? `KİRALIK: ${newClub.name}` : offer.tag === 'former' ? `EVE DÖNÜŞ: ${newClub.name}!` : `RESMİ TRANSFER: ${newClub.name}!`,
@@ -4475,6 +5131,239 @@
   }
 
   /* -------------------- RETIREMENT (V6.7) -------------------- */
+  // ═══════════════════════ MILESTONES · CLUB RECORDS · WORLD AWARDS ═══════════════════════
+  const MILESTONES = [
+    ['apps', 'resmi maç', [1, 50, 100, 200, 300, 400, 500, 600, 700, 800]],
+    ['goals', 'gol', [1, 10, 25, 50, 100, 150, 200, 250, 300, 400, 500]],
+    ['assists', 'asist', [25, 50, 100, 150, 200, 250]],
+    ['intlCaps', 'milli maç', [1, 25, 50, 75, 100, 125, 150]],
+    ['intlGoals', 'milli gol', [1, 10, 25, 50, 75]]
+  ];
+  function userClubTotals(state, clubId) {
+    const p = state.player, ct = p.careerTotals || {};
+    let apps = 0, goals = 0, assists = 0;
+    for (const h of p.clubHistory || []) if (h.clubId === clubId) { apps += h.apps || 0; goals += h.goals || 0; assists += h.assists || 0; }
+    if (p.spell && p.spell.clubId === clubId) { apps += (ct.apps || 0) - p.spell.apps0; goals += (ct.goals || 0) - p.spell.goals0; assists += (ct.assists || 0) - p.spell.assists0; }
+    return { apps, goals, assists };
+  }
+  function checkMilestones(state) {
+    const p = state.player, ct = p.careerTotals || {};
+    const fresh = !p.msDone;
+    p.msDone = p.msDone || {};
+    p.milestones = p.milestones || [];
+    const club = getCurrentClub(state);
+    const hit = (key, label, title, body) => {
+      if (p.msDone[key]) return;
+      p.msDone[key] = state.season;
+      if (fresh) return; // old save: mark what is already reached, silently
+      p.milestones.push({ key, label, season: getSeasonLabel(state), club: club.name, age: p.age });
+      if (p.milestones.length > 60) p.milestones.shift();
+      addFeed(state, { title, body, tone: 'milestone' });
+    };
+    for (const [k, word, list] of MILESTONES) {
+      const v = ct[k] || 0;
+      for (const n of list) {
+        if (v < n) break;
+        const first = n === 1;
+        const label = first ? `İlk ${word}` : `${n}. ${word}`;
+        const W = word.split(' ').map(t => t.charAt(0).toLocaleUpperCase('tr') + t.slice(1)).join(' ');
+        hit(`${k}${n}`, label,
+          first ? `Kariyerinin İlk ${W}i!`.replace('Goli', 'Golü').replace('Maçi', 'Maçı') : `Kilometre Taşı: ${n}. ${W}`,
+          first ? `${club.name} formasıyla kariyerindeki ilk ${word} kayıtlara geçti. Bu anı asla unutmayacaksın.` : `${p.age} yaşında kariyerindeki ${n}. ${word} sayısına ulaştın (${club.name}). Tebrik mesajları yağıyor.`);
+      }
+    }
+    const cl = userClubTotals(state, club.id);
+    for (const n of [100, 200, 300, 400]) if (cl.apps >= n) hit(`c_${club.id}_a${n}`, `${club.short || club.name} ile ${n}. maç`, `${club.name} Formasıyla ${n}. Maç`, `Kulüp ${n}. maçın için tören düzenledi; taraftarlar adına özel bir forma hazırladı.`);
+    for (const n of [50, 100, 150]) if (cl.goals >= n) hit(`c_${club.id}_g${n}`, `${club.short || club.name} ile ${n}. gol`, `${club.name} Formasıyla ${n}. Gol`, `${club.name} tarihinde ${n} gole ulaşan nadir oyunculardan birisin.`);
+  }
+
+  // All-time club lists (legends generated once per club, user merged live)
+  function ensureClubRecords(state, clubId) {
+    state.clubRecords = state.clubRecords || {};
+    if (state.clubRecords[clubId]) return state.clubRecords[clubId];
+    const d = state.world.clubs[clubId] || { s: 65, t: 2 }, meta = getClubMeta(clubId);
+    const big = clamp((d.s - 58) / 30, 0, 1.1) * (d.t === 1 ? 1 : d.t === 2 ? 0.72 : 0.55);
+    const foreign = () => Math.random() < 0.22 ? pick(Object.keys(D.BIRTH_NATIONS)) : meta.country;
+    const mk = (top, ratio) => {
+      const out = [];
+      let v = top;
+      for (let i = 0; i < 10; i++) {
+        out.push({ name: randomPersonName(foreign()), v: Math.round(v), era: Math.floor(randInt(1952, 2016) / 10) * 10 });
+        v *= ratio * rand(0.95, 1.03);
+      }
+      return out.sort((a, b) => b.v - a.v);
+    };
+    state.clubRecords[clubId] = {
+      goals: mk((70 + big * 190) * rand(0.85, 1.15), 0.88),
+      apps: mk((330 + big * 290) * rand(0.9, 1.1), 0.95)
+    };
+    return state.clubRecords[clubId];
+  }
+  function getClubRecords(state, clubId) {
+    if (!state.player || !clubId) return null;
+    const rec = ensureClubRecords(state, clubId);
+    const me = userClubTotals(state, clubId);
+    const merge = (list, v) => {
+      const all = list.map(x => ({ ...x })).concat(v > 0 ? [{ name: state.name, v, isUser: true }] : []);
+      all.sort((a, b) => b.v - a.v || (a.isUser ? -1 : 1));
+      const rank = v > 0 ? all.findIndex(x => x.isUser) + 1 : null;
+      return { top: all.slice(0, 10), rank, mine: v, toTen: rank && rank <= 10 ? 0 : Math.max(0, (all[9]?.v || 0) - v + 1) };
+    };
+    return { clubId, club: getClubMeta(clubId).name, goals: merge(rec.goals, me.goals), apps: merge(rec.apps, me.apps) };
+  }
+  function checkClubRecords(state) {
+    const p = state.player;
+    const r = getClubRecords(state, state.clubId);
+    if (!r) return;
+    p.recRank = p.recRank || {};
+    const prev = p.recRank[state.clubId] || {};
+    for (const [k, word] of [['goals', 'golcüleri'], ['apps', 'en çok forma giyenleri']]) {
+      const nr = r[k].rank;
+      if (!nr) continue;
+      const pr = prev[k] || 99;
+      if (nr <= 10 && pr > 10 && (p.recRank.init || {})[state.clubId]) addFeed(state, { title: `Kulüp Tarihine Girdin: ${r.club}`, body: `${r.club}'in tüm zamanların ${word} listesinde ilk 10'a girdin (${nr}. sıra, ${r[k].mine}).`, tone: 'milestone' });
+      if (nr === 1 && pr !== 1 && (p.recRank.init || {})[state.clubId]) addFeed(state, { title: k === 'goals' ? `${r.club} Tarihinin En Golcüsü!` : `${r.club} Formasını En Çok Giyen Oyuncu!`, body: k === 'goals' ? `${r[k].mine} golle kulübün tüm zamanların gol rekorunu kırdın. Adın kulüp müzesine yazıldı.` : `${r[k].mine} maçla kulüp tarihinde en çok forma giyen oyuncu oldun.`, tone: 'milestone' });
+      prev[k] = nr;
+    }
+    p.recRank[state.clubId] = prev;
+    p.recRank.init = p.recRank.init || {};
+    p.recRank.init[state.clubId] = true;
+  }
+
+  // Your standing among every player of your league this season
+  function getLeagueRanks(state) {
+    const LS = state.leagueStats;
+    if (!state.player || !LS || LS.key !== leagueStatsKeyFor(state, state.clubId)) return null;
+    const all = Object.values(LS.players);
+    const me = all.find(e => e.u);
+    if (!me) return null;
+    const played = Math.max(1, state.world.clubs[state.clubId]?.tb?.[0] || 0);
+    const minApps = Math.max(3, Math.round(played * 0.45));
+    const rk = (val, list) => 1 + list.filter(e => val(e) > val(me)).length;
+    const rated = all.filter(e => e.rc && e.ap >= minApps);
+    const avg = e => e.rs / e.rc;
+    return {
+      of: all.length, league: LS.league,
+      goals: me.g ? rk(e => e.g, all) : null, assists: me.a ? rk(e => e.a, all) : null,
+      ga: (me.g + me.a) ? rk(e => e.g + e.a, all) : null,
+      rating: me.rc && me.ap >= minApps ? rk(avg, rated) : null, ratedOf: rated.length, minApps,
+      leagueGoals: me.g || 0
+    };
+  }
+
+  // World stars: the rest of the football world keeps playing
+  const STAR_LEAGUE_W = { EN: 5, ES: 4, DE: 3, IT: 3, FR: 2.5, PT: 1, NL: 0.6, SA: 0.9, TR: 0.4 };
+  const STAR_NATS = ['BR', 'BR', 'FR', 'FR', 'EN', 'EN', 'ES', 'ES', 'AR', 'AR', 'PT', 'DE', 'NL', 'BE', 'IT', 'HR', 'NO', 'MA', 'SN', 'NG', 'UY', 'CO', 'PL', 'DK', 'EG', 'KR', 'JP', 'TR', 'RS', 'CI', 'GE', 'US'];
+  const STAR_POS = ['ST', 'ST', 'ST', 'W', 'W', 'W', 'CAM', 'CAM', 'CM', 'CM', 'CDM', 'CB', 'CB', 'FB', 'GK'];
+  function topClubsOf(state, cc, n) {
+    const L = state.world.leagues[cc]?.[1];
+    if (!L) return [];
+    return L.clubIds.slice().sort((a, b) => state.world.clubs[b].s - state.world.clubs[a].s).slice(0, n);
+  }
+  function pickStarClub(state) {
+    const tot = Object.values(STAR_LEAGUE_W).reduce((a, b) => a + b, 0);
+    let r = Math.random() * tot;
+    let cc = 'EN';
+    for (const [k, w] of Object.entries(STAR_LEAGUE_W)) { r -= w; if (r <= 0) { cc = k; break; } }
+    const c = topClubsOf(state, cc, cc === 'EN' ? 6 : 4);
+    return c.length ? pick(c) : pick(topClubsOf(state, 'EN', 6));
+  }
+  function makeWorldStar(state, young) {
+    const nat = pick(STAR_NATS);
+    const age = young ? randInt(19, 22) : randInt(21, 32);
+    const ovr = young ? randInt(79, 84) : randInt(81, 91);
+    return { id: uid('ws'), name: randomPersonName(nat), nat, pos: pick(STAR_POS), age, ovr, peak: clamp(ovr + (age <= 23 ? randInt(3, 8) : age <= 27 ? randInt(0, 3) : 0), ovr, 94), clubId: pickStarClub(state), wins: 0, shoes: 0 };
+  }
+  function ensureWorldStars(state) {
+    if (!state.worldStars || !state.worldStars.length) state.worldStars = Array.from({ length: 30 }, () => makeWorldStar(state, false));
+    return state.worldStars;
+  }
+  const ATT_SHARE = { ST: 1, W: 0.62, CAM: 0.5, CM: 0.22, CDM: 0.1, FB: 0.07, CB: 0.07, GK: 0 };
+  const ballonScore = x => (x.avg - 6.6) * 55 + (x.goals + x.assists * 0.6) * 1.1 * x.coefF + x.league * 14 + x.ucl * 26 + x.intl * 20 + (x.ovr - 80) * 2.2;
+  function leagueCoefF(cc, tier) {
+    const c = D.COUNTRIES[cc]?.uefaCoeff || 0.9;
+    return Math.pow(c / 1.38, 1.5) * (NON_EURO[cc] ? 0.62 : 1) * (tier === 1 ? 1 : tier === 2 ? 0.35 : 0.15);
+  }
+  const shoeFactor = (cc, tier) => tier !== 1 || NON_EURO[cc] ? 0 : (D.COUNTRIES[cc]?.uefaCoeff || 0.9) >= 1.16 ? 2 : (D.COUNTRIES[cc]?.uefaCoeff || 0.9) >= 1.0 ? 1.5 : 1;
+  function runWorldAwards(state) {
+    const stars = ensureWorldStars(state);
+    const sLabel = getSeasonLabel(state);
+    const uclChamp = state.competitions.europe?.ucl?.champion?.id;
+    const lines = [];
+    for (const s of stars) {
+      const meta = getClubMeta(s.clubId);
+      const att = ATT_SHARE[s.pos] ?? 0.3;
+      const q = s.ovr - 80;
+      const apps = Math.random() < 0.15 ? randInt(12, 27) : randInt(28, 38);
+      const goals = Math.max(0, Math.round(apps * att * (0.55 + q * 0.045) * rand(0.7, 1.3)));
+      const assists = Math.max(0, Math.round(apps * (att * 0.3 + 0.1 + (s.pos === 'CAM' || s.pos === 'W' ? 0.14 : s.pos === 'CM' ? 0.08 : 0)) * (0.6 + q * 0.04) * rand(0.7, 1.3)));
+      const tier = state.world.clubs[s.clubId]?.t || 1;
+      const x = {
+        id: s.id, name: s.name, nat: s.nat, pos: s.pos, club: meta.name, clubId: s.clubId, ovr: s.ovr,
+        apps, goals, assists, leagueGoals: Math.round(goals * rand(0.7, 0.85)), avg: Number((6.72 + q * 0.055 + rand(-0.2, 0.25) + (s.pos === 'GK' ? -0.15 : 0)).toFixed(2)),
+        league: state.world.lastStandings?.[meta.country]?.[0] === s.clubId ? 1 : 0, ucl: uclChamp === s.clubId ? 1 : 0, intl: 0,
+        coefF: leagueCoefF(meta.country, tier), shoeF: shoeFactor(meta.country, tier)
+      };
+      lines.push(x);
+    }
+    let me = null;
+    if (state.mode === 'player' && state.player) {
+      const p = state.player, st = p.seasonStats || {}, club = getCurrentClub(state);
+      const lr = getLeagueRanks(state);
+      me = {
+        isUser: true, name: state.name, nat: state.nationality, pos: p.pos, club: club.name, clubId: club.id, ovr: p.ovr,
+        apps: st.apps || 0, goals: st.goals || 0, assists: st.assists || 0, leagueGoals: lr ? lr.leagueGoals : Math.round((st.goals || 0) * 0.78),
+        avg: st.ratingCount ? Number((st.ratingSum / st.ratingCount).toFixed(2)) : 6.0,
+        league: getUserLeagueRank(state) === 1 && club.tier === 1 ? 1 : 0, ucl: uclChamp === club.id ? 1 : 0,
+        intl: (state.trophies || []).some(t => t.type === 'intl' && t.season === sLabel) ? 1 : 0,
+        coefF: leagueCoefF(club.country, club.tier), shoeF: shoeFactor(club.country, club.tier)
+      };
+      if (me.apps < 12) me.avg = Math.min(me.avg, 6.2);
+      lines.push(me);
+    }
+    for (const x of lines) { x.score = Number(ballonScore(x).toFixed(1)); x.pts = x.leagueGoals * x.shoeF; }
+    const ballonAll = lines.slice().sort((a, b) => b.score - a.score);
+    const shoeAll = lines.filter(x => x.shoeF > 0).sort((a, b) => b.pts - a.pts || b.leagueGoals - a.leagueGoals);
+    const slim = x => ({ name: x.name, nat: x.nat, pos: x.pos, club: x.club, goals: x.goals, assists: x.assists, leagueGoals: x.leagueGoals, avg: x.avg, score: x.score, pts: x.pts, isUser: !!x.isUser });
+    const userBallon = me ? ballonAll.indexOf(me) + 1 : null;
+    const userShoe = me && me.shoeF > 0 ? shoeAll.indexOf(me) + 1 : null;
+    const entry = { season: sLabel, ballon: ballonAll.slice(0, 10).map(slim), shoe: shoeAll.slice(0, 10).map(slim), userBallon: userBallon && userBallon <= 20 && getCurrentClub(state).tier === 1 ? userBallon : null, userShoe: userShoe && userShoe <= 20 ? userShoe : null };
+    state.worldAwards = state.worldAwards || [];
+    state.worldAwards.unshift(entry);
+    if (state.worldAwards.length > 15) state.worldAwards.length = 15;
+    const bw = ballonAll[0], sw = shoeAll[0];
+    const ws = stars.find(s => s.id === bw.id); if (ws) ws.wins++;
+    const wsh = sw && stars.find(s => s.id === sw.id); if (wsh) wsh.shoes++;
+    if (me) {
+      const club = getCurrentClub(state);
+      if (!entry.userBallon) { /* not on the shortlist */ }
+      else if (userBallon === 1) {
+        state.awards.push({ name: `Altın Top (${sLabel})`, season: sLabel, club: club.name });
+        state.reputation = clamp(state.reputation + 15, 10, 99);
+      } else if (userBallon <= 3) state.awards.push({ name: `Altın Top ${userBallon}.'si`, season: sLabel, club: club.name });
+      if (userShoe === 1) { state.awards.push({ name: `Altın Ayakkabı (${me.leagueGoals} lig golü)`, season: sLabel, club: club.name }); state.reputation = clamp(state.reputation + 6, 10, 99); }
+    }
+    addFeed(state, {
+      title: userBallon === 1 ? `ALTIN TOP SENİN! (${sLabel})` : `Altın Top ${sLabel}: ${bw.name}`,
+      body: `Altın Top: ${bw.name} (${bw.club}) · 2. ${ballonAll[1].name} · 3. ${ballonAll[2].name}.${sw ? ` Altın Ayakkabı: ${sw.name} (${sw.leagueGoals} lig golü).` : ''}${me ? (entry.userBallon ? ` Sen Altın Top oylamasında ${userBallon}. sıradasın.` : ' Sen bu yıl Altın Top aday listesine giremedin.') : ''}${entry.userShoe && userShoe > 1 ? ` Altın Ayakkabı yarışında ${userShoe}. oldun.` : ''}`,
+      tone: userBallon && userBallon <= 3 ? 'milestone' : 'neutral'
+    });
+    evolveWorldStars(state);
+    return entry;
+  }
+  function evolveWorldStars(state) {
+    const stars = ensureWorldStars(state);
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      s.age++;
+      if (s.age <= 26) s.ovr = Math.min(s.peak, s.ovr + randInt(0, 2));
+      else if (s.age <= 30) s.ovr = clamp(s.ovr + randInt(-1, 1), 70, 94);
+      else s.ovr -= s.age >= 33 ? randInt(1, 3) : randInt(0, 2);
+      if ((s.age >= 34 && Math.random() < 0.45) || s.age >= 38 || s.ovr < 78) { stars[i] = makeWorldStar(state, true); continue; }
+      if (Math.random() < (s.age >= 31 ? 0.14 : 0.08)) s.clubId = s.age >= 31 && Math.random() < 0.4 ? (pick(topClubsOf(state, 'SA', 4)) || s.clubId) : pickStarClub(state);
+    }
+  }
+
   function getCareerSummary(state) {
     const p = state.player;
     if (!p) return null;
@@ -4519,7 +5408,12 @@
       peakOvr, peakAge, clubs, trophies, awards,
       bestSeason: best ? { season: best.season, club: best.club, goals: best.goals, assists: best.assists, avgRating: best.avgRating } : null,
       legacy, legendClub: legendClub ? legendClub.name : null,
-      wealth: state.finance.cash
+      wealth: state.finance.cash,
+      milestones: (p.milestones || []).slice(-14),
+      records: [...new Set(clubs.map(c => c.clubId))].map(id => getClubRecords(state, id)).filter(r => r && ((r.goals.rank && r.goals.rank <= 10) || (r.apps.rank && r.apps.rank <= 10)))
+        .map(r => ({ club: r.club, goalsRank: r.goals.rank <= 10 ? r.goals.rank : null, goals: r.goals.mine, appsRank: r.apps.rank <= 10 ? r.apps.rank : null, apps: r.apps.mine })),
+      ballonBest: (state.worldAwards || []).filter(w => w.userBallon).reduce((b, w) => !b || w.userBallon < b.rank ? { rank: w.userBallon, season: w.season } : b, null),
+      intlCaptain: !!p.natCaptain
     };
   }
 
@@ -4822,8 +5716,8 @@
     resolveEventChoice, negotiateOffer, acceptOffer,
     takeLanguageCourse, buyInvestment, togglePersonalStaff, changeAgent,
     toggleTrainingTarget, MAX_TRAIN_TARGETS, FM_GROUP,
-    getPositionPlan, getPositionProfile, posOvr, famLevel,
-    getCareerSummary, announceRetirement, cancelRetirement, retireNow,
+    getPositionPlan, getPositionProfile, posOvr, famLevel, clauseList,
+    getCareerSummary, announceRetirement, getTraitProfile, getClubRecords, getLeagueRanks, ensureWorldStars, userClubTotals, injuryPart, cancelRetirement, retireNow, setInternationalRetirement, natThreshold,
     scoutedPotential, radarStage,
     setRelationshipStage, pursueLicense, transitionToManager,
     setManagerTactic, inquireMarketPrice, acceptSquadBid, talkToSquadPlayer,

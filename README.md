@@ -146,6 +146,58 @@ Sıfır backend ve sıfır build adımıyla doğrudan **GitHub Pages** veya `ind
   - **Kariyer özeti ekranı:** Sezon ve maç sayısı, gol, asist, ortalama puan, zirve OVR, milli maçlar, kulüpler, kupalar ve ödüller, en iyi sezonun gösterilir. Bir **Kariyer Unvanı** verilir (Mütevazı Kariyer → Emektar → Saygın Kariyer → Yıldız Futbolcu → Futbol Efsanesi). Uzun süre oynadığın kulüp seni kulüp efsanesi ilan eder.
   - Bu ekrandan teknik direktörlüğe geçebilir ya da ana menüye dönüp yeni kariyere başlayabilirsin. Slot listesinde emekli kariyerler "EMEKLİ" etiketiyle görünür.
 
+## V6.8 — Yaşayan Kadro, Sözleşme Maddeleri, Milli Aralar, Gizli Özellikler, Rekorlar & Grafikler
+
+- **Teklifler artık ekranın ortasına gelmiyor:** Sağ altta küçük bir **Teklifler** kutusu çıkar. Her kulüp ayrı bir kutucuktur, yeni teklifler turuncu noktayla işaretlenir. Kutucuğa tıklayınca detay penceresi açılır: maaş, bonservis, rol, sözleşme maddeleri, kabul et / pazarlık. Kutu başlığından küçültülüp açılabilir.
+- **Takım arkadaşları yaşıyor:**
+  - Her sezon yaşlanırlar, gelişirler, emekli olurlar, satılırlar ve sözleşmeleri biter.
+  - Yerlerine altyapıdan gençler yükselir ya da transfer yapılır.
+  - Kulüp bazen tam senin mevkine iddialı bir oyuncu alır (haber akışında "Mevkine Transfer").
+  - Mevki rakiplerin sakatlanabilir; bu sana fırsat doğurur.
+  - Hoca değişince gözdeler de değişir.
+- **Sözleşme maddeleri:**
+  - Serbest kalma bedeli (İspanya ve Portekiz'de zorunlu). Bedeli ödeyen kulübü senin kulübün engelleyemez.
+  - Süre vaadi (ilk 11 ya da rotasyon). Vaat tutulmazsa sezon sonunda bedelsiz ya da indirimli ayrılma hakkın doğar.
+  - Maç, gol/asist (kaleci için gol yemeden maç) ve şampiyonluk primleri.
+  - Belirli maç sayısına ulaşınca otomatik uzama.
+  - Küme düşme maddesi (serbest kalma ya da maaş indirimi).
+  - Kulüp & Teklifler sekmesinde yeni **Sözleşmem** paneli var.
+- **Milli aralar:**
+  - Eylül, Ekim, Kasım ve Mart'ta eleme ya da hazırlık maçları oynanır.
+  - Çağrı formuna, kulübündeki süreye, ligine ve OVR'ına göre gelir; kulübünde oynamıyorsan kadro dışı kalırsın.
+  - Haber akışında ilk maç ve ilk gol çıkar. 30+ maçtan sonra kaptanlık gelebilir.
+  - 28 yaşından sonra Finans & Hayat sekmesinden milli takımı bırakabilir, sonra kararından dönebilirsin.
+  - Profilde yeni **Milli Takım** paneli var: maçlar, goller, son milli maç listesi.
+- **Sakatlık gerçekçiliği:**
+  - Her sakatlığın bölgesi kaydedilir. Aynı bölge tekrar sakatlanabilir; tekrarlayan sakatlık daha uzun sürer.
+  - Son sakatlıklar ve yoğun fikstür riski artırır.
+  - Ağır diz sakatlıkları hız, ivmelenme ve çevikliği kalıcı olarak düşürür.
+  - Maç gününde **rehabilitasyon çubuğu** görünür: tedavi → rehabilitasyon → bireysel antrenman → takıma dönüş.
+- **Gizli kişilik özellikleri:** Sakatlığa yatkınlık, büyük maç oyuncusu, istikrar, profesyonellik ve uyum yeteneği zamanla ortaya çıkar. Hepsi gerçekten etkilidir:
+  - Büyük maçlarda puanın değişir.
+  - İstikrar puan dalgalanmasını belirler.
+  - Profesyonellik gelişim hızını etkiler.
+  - Profilde yeni **Kişilik & Gizli Özellikler** paneli var.
+- **Yurt dışına uyum:**
+  - Başka ülkeye transfer olunca bir uyum süreci başlar. Dil, aile ve uyum yeteneği bu süreyi belirler.
+  - Uyum düşükken performansın ve hocanın gözündeki yerin etkilenir.
+  - 18 haftada alışamazsan **sıla hasreti** başlar ve ülkenden "dönüş" teklifi gelebilir.
+- **Hoca değişimi önemli:** Yeni hoca ilk 6 hafta seni tanır. Bu sürede güven çok hızlı kazanılır ya da kaybedilir, ardından "Yeni Hocanın Gözünde" değerlendirmesi gelir. Hocanın karakteri seçimleri etkiler: gençlere güvenen, sonuç odaklı, disiplinli…
+- **Kart cezaları & yoğun fikstür:**
+  - Kırmızı kart 1–3 maç ceza getirir; her 5. sarı kart 1 maç.
+  - Cezalıyken kadroda yoksun: maç ekranında ve sezon listesinde "Cezalı" yazar.
+  - Avrupa'da oynayan takımlarda iki haftada bir yoğun fikstür olur. Rotasyon, yorgunluk ve sakatlık riski artar.
+- **Rekorlar & kilometre taşları:**
+  - İlk maç, ilk gol, 50/100/200… maç, 10/25/50/100… gol, milli maç ve gol eşikleri, kulüple 100. maç ve 50. gol.
+  - Her kulübün **tüm zamanlar gol ve maç listesi** var. İlk 10'a girince ya da rekoru kırınca haber gelir.
+  - Hepsi emeklilik özetinde de görünür.
+- **Dünya futbolu:**
+  - 30 dünya yıldızı her sezon gerçekten oynar, yaşlanır, transfer olur ve emekli olur.
+  - Sezon sonunda **Altın Top** ve **Altın Ayakkabı** sahiplerini bulur; sen de bu yarıştasın. Üst ligde değilsen aday olamazsın.
+  - Ligler & Kupalar → Ödüller'de ilk 10 listeleri ve geçmiş kazananlar görünür.
+  - Sezon istatistiklerinde artık **lig oyuncuları arasındaki sıran** da yazar: gol, asist, skor katkısı, ortalama puan.
+- **Kariyer grafikleri (Profil):** OVR ve piyasa değeri zaman içinde, sezon sezon gol + asist. Üzerine gelince detay görünür. Ayrıca bonservisleriyle **Transfer Geçmişi** tablosu eklendi.
+
 ## Dosya Yapısı
 
 - `index.html` — Ana uygulama iskeleti
